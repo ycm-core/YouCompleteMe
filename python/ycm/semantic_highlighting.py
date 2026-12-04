@@ -130,6 +130,11 @@ class SemanticHighlighting( sr.ScrollingBufferRange ):
               f"Token type { token[ 'type' ] } not supported. "
               f"Define property type { prop_type }. "
               f"See :help youcompleteme-customising-highlight-groups" )
+        elif 'E964:' in str( e ) or 'E966:' in str( e ):
+          # Invalid column/line number: the tokens are stale (the buffer changed
+          # since the request, or the server is behind), so skip this one;
+          # fresh tokens will be drawn on the next request.
+          pass
         else:
           raise e
 
