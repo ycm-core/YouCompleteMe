@@ -2512,7 +2512,9 @@ under the cursor. Depending on the file type, this includes things like:
 - etc.
 
 The documentation is opened in the preview window, and options like
-'previewheight' are respected. If you would like to customise the height and
+'previewheight' are respected. If the completer says what format the
+documentation is in (for example 'markdown'), the preview window uses that
+syntax. If you would like to customise the height and
 position of this window, we suggest a custom command that:
 
 - Sets 'previewheight' temporarily
@@ -3296,7 +3298,8 @@ This buffer-local variable can be set to a dictionary with the following keys:
 
 - 'command': The YCM completer subcommand which should be run on hover
 - 'syntax': The syntax to use (as in 'set syntax=') in the popup window for
-  highlighting.
+  highlighting. If the completer says what format its documentation
+  is in (for example 'markdown'), that is used instead.
 - 'popup_params': The params passed to a popup window which gets opened.
 
 For example, to use C/C++ syntax highlighting in the popup for C-family

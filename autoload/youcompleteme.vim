@@ -1661,19 +1661,27 @@ if exists( '*popup_atcursor' )
       return
     endif
 
+    " The raw response: usually a dict with 'detailed_info' or 'message', and
+    " optionally the 'filetype' of that text (e.g. markdown), which overrides
+    " the syntax from b:ycm_hover
     let l:syntax = b:ycm_hover.syntax
     if type( a:response ) == v:t_dict
       if has_key( a:response, 'detailed_info' )
         let response = a:response.detailed_info
       elseif has_key( a:response, 'message' )
         let response = a:response.message
+      else
+        " e.g. a FixIt or GoTo response: nothing to show
+        return
       endif
 
       if has_key( a:response, 'filetype' )
         let l:syntax = a:response.filetype
       endif
+    elseif type( a:response ) == v:t_string
+      let response = a:response
     else
-      let response = string(a:response)
+      let response = string( a:response )
     endif
 
     " Try to position the popup at the cursor, but avoid wrapping. If the

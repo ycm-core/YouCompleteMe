@@ -125,9 +125,9 @@ class CommandRequest( BaseRequest ):
     if self._response is None:
       return ""
 
-    # If not a dictionary, the response is necessarily a
-    # scalar: boolean, number, string, etc. In this case, we print
-    # it to the user.
+    # If not a dictionary, the response is a scalar (boolean, number, string,
+    # etc.) or a list (e.g. of GoTo locations). In this case, we return its
+    # string form.
     if not isinstance( self._response, dict ):
       return str( self._response )
 
