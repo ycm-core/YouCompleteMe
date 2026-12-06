@@ -358,6 +358,102 @@ function! Test_LeaveWindow_CancelSearch()
 endfunction
 
 
+function! Test_MouseSelect()
+  call youcompleteme#test#setup#OpenFile(
+        \ '/test/testdata/cpp/finder_test.cc', {} )
+
+  let original_win = winnr()
+  let b = bufnr()
+  let l = winlayout()
+
+  function! PutQuery( ... )
+    " Wait for the current buffer to be a prompt buffer
+    call WaitForAssert( { -> assert_equal( 'prompt', &buftype ) } )
+    call WaitForAssert( { -> assert_equal( 'i', mode() ) } )
+
+    call WaitForAssert( { -> assert_true(
+          \ youcompleteme#finder#GetState().id != -1 ) } )
+
+    call FeedAndCheckAgain( 'xtiat', funcref( 'ClickResults' ) )
+  endfunction
+
+  " Each step: where to click (relative to the popup), the key, and the
+  " expected selection (-1: the double-click closes the finder)
+  let steps = [
+        \ [ 'second result', "\<LeftMouse>", 1 ],
+        \ [ 'border', "\<LeftMouse>", 1 ],
+        \ [ 'first result', "\<LeftMouse>", 0 ],
+        \ [ 'second result', "\<2-LeftMouse>", -1 ],
+        \ ]
+  let step = 0
+  let popup_id = -1
+  let pos = {}
+
+  function! ClickPos( where ) closure
+    if a:where ==# 'border'
+      return [ pos.line, pos.col + 3 ]
+    endif
+    return [ pos.core_line + ( a:where ==# 'second result' ? 1 : 0 ),
+           \ pos.core_col + 1 ]
+  endfunction
+
+  " Feed the clicks as typed input (not with feedkeys(..., 'x'), which would
+  " end Insert mode in the prompt buffer, which a user can't do)
+  function! FeedClick() closure
+    let [ where, key ] = steps[ step ][ : 1 ]
+    call call( 'test_setmouse', ClickPos( where ) )
+    if step == len( steps ) - 1
+      call feedkeys( key )
+    else
+      call FeedAndCheckAgain( key, funcref( 'CheckClick' ) )
+    endif
+  endfunction
+
+  function! CheckClick( ... ) closure
+    let [ where, key, expected ] = steps[ step ]
+    let state = youcompleteme#finder#GetState()
+    call assert_equal( expected, state.selected,
+                     \ 'after ' .. keytrans( key ) .. ' on the ' .. where )
+    if expected == 0
+      call assert_equal( 'x_this_is_a_thing',
+                       \ state.results[ state.selected ].extra_data.name )
+    endif
+    let step += 1
+    call FeedClick()
+  endfunction
+
+  function ClickResults( ... ) closure
+    let popup_id = youcompleteme#finder#GetState().id
+
+    call WaitForAssert( { ->
+          \ assert_equal( ' [X] Search for symbol: xtiat ',
+          \ popup_getoptions( popup_id ).title  ) },
+          \ 10000 )
+    call WaitForAssert( { -> assert_equal( 2, line( '$', popup_id ) ) } )
+    call assert_equal( 0, youcompleteme#finder#GetState().selected )
+
+    let pos = popup_getpos( popup_id )
+    call FeedClick()
+  endfunction
+
+  " <Leader> is \ - this calls <Plug>(YCMFindSymbolInWorkspace)
+  call FeedAndCheckMain( '\\w', funcref( 'PutQuery' ) )
+
+  call WaitForAssert( { -> assert_equal( {}, popup_getpos( popup_id ) ) } )
+  call WaitForAssert( { -> assert_equal( l, winlayout() ) } )
+  call WaitForAssert( { -> assert_equal( original_win, winnr() ) } )
+  call assert_equal( b, bufnr() )
+  " x_that_is_a_thing
+  call assert_equal( [ 0, 5, 30, 0 ], getpos( '.' ) )
+
+  delfunct PutQuery
+  delfunct ClickResults
+  delfunct FeedClick
+  delfunct CheckClick
+  delfunct ClickPos
+  silent %bwipe!
+endfunction
+
 function! SetUp_Test_NoFileType_NoCompletionIn_PromptBuffer()
   call youcompleteme#test#setup#PushGlobal( 'ycm_filetype_whitelist', {
         \ '*': 1,
