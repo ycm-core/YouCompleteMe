@@ -81,6 +81,8 @@ let s:buftype_blacklist = {
       \   'nofile': 1,
       \ }
 let s:last_char_inserted_by_user = v:true
+" Set when the user types a character, until we handle the resulting text change
+let s:typed_char_pending = v:false
 let s:enable_hover = 0
 let s:cursorhold_popup = -1
 let s:enable_inlay_hints = 0
@@ -684,7 +686,11 @@ function! s:OnCompleteChanged()
     return
   endif
 
-  if ! empty( v:event.completed_item )
+  " A change of selection usually means the selected item was inserted, so the
+  " coming text change isn't the user's. But if the user has just typed a
+  " character, the selection changed because Vim refiltered the menu (e.g. when
+  " the item was selected without inserting it), and the text change is theirs.
+  if ! empty( v:event.completed_item ) && !s:typed_char_pending
     let s:last_char_inserted_by_user = v:false
     call s:ResolveCompletionItem( v:event.completed_item )
   endif
@@ -968,6 +974,7 @@ function! s:OnInsertChar()
   endif
 
   let s:last_char_inserted_by_user = v:true
+  let s:typed_char_pending = v:true
 endfunction
 
 
@@ -1015,6 +1022,7 @@ endfunction
 
 
 function! s:OnTextChangedInsertMode( popup_is_visible )
+  let s:typed_char_pending = v:false
   if !s:AllowedToCompleteInCurrentBuffer()
     return
   endif
@@ -1075,6 +1083,7 @@ function! s:OnInsertLeave()
   endif
 
   let s:last_char_inserted_by_user = v:false
+  let s:typed_char_pending = v:false
 
   call s:StopPoller( s:pollers.completion )
   let s:force_semantic = 0
