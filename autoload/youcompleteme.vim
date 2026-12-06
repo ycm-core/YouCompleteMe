@@ -477,16 +477,21 @@ function! s:SetUpSyntaxHighlighting()
     endif
   endif
 
+  " Virtual text after the end of a line is drawn in order of priority, highest
+  " first. Use negative priorities, so that other plugins' virtual text, which
+  " mostly uses the default priority (0), such as Copilot's suggestions, comes
+  " before (rather than after) our diagnostics. The padding must come before
+  " the diagnostic.
   if s:PropertyTypeNotDefined( 'YcmVirtDiagError' )
     call prop_type_add( 'YcmVirtDiagError', {
           \ 'highlight': 'YcmErrorText',
-          \ 'priority': 20,
+          \ 'priority': -20,
           \ 'combine': 0 } )
   endif
   if s:PropertyTypeNotDefined( 'YcmVirtDiagWarning' )
     call prop_type_add( 'YcmVirtDiagWarning', {
           \ 'highlight': 'YcmWarningText',
-          \ 'priority': 19,
+          \ 'priority': -21,
           \ 'combine': 0 } )
   endif
 
@@ -494,7 +499,7 @@ function! s:SetUpSyntaxHighlighting()
   if s:PropertyTypeNotDefined( 'YcmVirtDiagPadding' )
     call prop_type_add( 'YcmVirtDiagPadding', {
           \ 'highlight': 'YcmInvisible',
-          \ 'priority': 100,
+          \ 'priority': -19,
           \ 'combine': 1 } )
   endif
 
