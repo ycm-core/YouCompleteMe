@@ -196,3 +196,30 @@ class DiagnosticInterfaceTest( TestCase ):
                                                          end_line,
                                                          end_col ),
                      equal_to( expect ) )
+
+
+  def test_DiagnosticSortKey_MostSevereFirst( self ):
+    def Diag( kind, column ):
+      diag = SimpleDiagnosticToJson( 1, column, 1, column + 1 )
+      diag[ 'kind' ] = kind
+      return diag
+
+    diags = [
+      Diag( 'HINT', 1 ),
+      Diag( 'SOMETHING_ELSE', 1 ),
+      Diag( 'WARNING', 5 ),
+      Diag( 'INFORMATION', 1 ),
+      Diag( 'ERROR', 9 ),
+      Diag( 'WARNING', 2 ),
+      Diag( 'ERROR', 3 ),
+    ]
+    diags.sort( key = diagnostic_interface._DiagnosticSortKey )
+    assert_that(
+      [ ( d[ 'kind' ], d[ 'location' ][ 'column_num' ] ) for d in diags ],
+      contains_exactly( ( 'ERROR', 3 ),
+                        ( 'ERROR', 9 ),
+                        ( 'WARNING', 2 ),
+                        ( 'WARNING', 5 ),
+                        ( 'INFORMATION', 1 ),
+                        ( 'HINT', 1 ),
+                        ( 'SOMETHING_ELSE', 1 ) ) )
