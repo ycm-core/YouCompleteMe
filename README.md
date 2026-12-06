@@ -2386,6 +2386,9 @@ format it from line 2 to line 5.
 
 Supported in filetypes: `c, cpp, objc, objcpp, cuda, java, javascript, go, typescript, rust, cs`
 
+To format the whole buffer each time you save it, see the
+`g:ycm_format_on_save` option.
+
 #### The `OrganizeImports` subcommand
 
 This command removes unused imports and sorts imports in the current file. It
@@ -3700,6 +3703,24 @@ Default: `'same-buffer'`
 
 ```viml
 let g:ycm_goto_buffer_command = 'same-buffer'
+```
+
+### The `g:ycm_format_on_save` option
+
+When this option is set to `1`, YCM formats the whole buffer, using the
+`Format` subcommand, each time you save it (`:write` etc.), before it's
+written. Nothing happens for filetypes whose completer doesn't support
+`Format`, and when only part of the buffer is written (e.g. `:'<,'>w file`).
+
+You can also enable or disable it for a buffer by setting
+`b:ycm_format_on_save` to `1` or `0`, which takes precedence over this
+option, e.g. in an ftplugin. Calling
+`youcompleteme#EnableFormatOnSaveForThisBuffer()` sets it to `1`.
+
+Default: `0`
+
+```viml
+let g:ycm_format_on_save = 1
 ```
 
 ### The `g:ycm_disable_for_files_larger_than_kb` option
