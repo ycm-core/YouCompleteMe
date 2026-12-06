@@ -105,10 +105,15 @@ function! Test_Disable_Diagnostics_Update_In_insert_Mode()
                                 \ 'types': [ 'YcmVirtDiagWarning',
                                            \ 'YcmVirtDiagError',
                                            \ 'YcmVirtDiagPadding' ] } ) ) ) } )
+    let s:checks_done = 1
   endfunction
 
+  let s:checks_done = 0
   call FeedAndCheckMain( 'imain(',
       \ funcref( 'CheckNoDiagUIAfterOpenParenthesis' ) )
+  " The last checks run in a timer after the keys are fed; wait for them, so
+  " that they don't run during (and break) the next test.
+  call WaitForAssert( { -> assert_true( s:checks_done ) } )
   call test_override( 'ALL', 0 )
 endfunction
 
@@ -463,4 +468,50 @@ function! Test_ShowDetailedDiagnostic_Popup_MultipleDiagsPerLine_SameMessage()
   let popup_list = popup_list()
   call assert_equal( 1, len( popup_list ) )
   call popup_close( popup_list[ 0 ] )
+endfunction
+
+function! SetUp_Test_Virtual_Text_For_All_Diagnostics()
+  call youcompleteme#test#setup#PushGlobal( 'ycm_echo_all_diagnostics', 1 )
+endfunction
+
+function! s:VirtDiagProps( ... )
+  let props = prop_list( 1, { 'end_lnum': -1,
+                            \ 'types': [ 'YcmVirtDiagWarning',
+                                       \ 'YcmVirtDiagError' ] } )
+  return map( props, '[ v:val.lnum, v:val.text ]' )
+endfunction
+
+function! Test_Virtual_Text_For_All_Diagnostics()
+  call youcompleteme#test#setup#OpenFile(
+    \ '/test/testdata/cpp/echo_all_diags.cc', {} )
+
+  " One virtual text on each line with diagnostics, showing the first and how
+  " many others there are
+  call WaitForAssert( { -> assert_equal( [
+        \ [ 2, "⚠ Use of undeclared identifier 'b' [undeclared_var_use] [+1]" ],
+        \ [ 4, "⚠ Use of undeclared identifier 'e' [undeclared_var_use]" ],
+        \ ], s:VirtDiagProps() ) } )
+
+  " Moving the cursor doesn't change them
+  call cursor( 4, 1 )
+  doautocmd CursorMoved
+  call assert_equal( 2, len( s:VirtDiagProps() ) )
+
+  " They can be hidden until the diagnostics are next updated
+  YcmClearDiags
+  call assert_equal( [], s:VirtDiagProps() )
+  call assert_equal( [], sign_getplaced( '%',
+                                       \ { 'group': 'ycm_signs' } )[ 0 ].signs )
+
+  YcmForceCompileAndDiagnostics
+  call WaitForAssert( { -> assert_equal( 2, len( s:VirtDiagProps() ) ) } )
+
+  YcmClearDiags all
+  call assert_equal( [], s:VirtDiagProps() )
+
+  %bwipe!
+endfunction
+
+function! TearDown_Test_Virtual_Text_For_All_Diagnostics()
+  call youcompleteme#test#setup#PopGlobal( 'ycm_echo_all_diagnostics' )
 endfunction

@@ -86,10 +86,11 @@ Contents ~
    1. The |:YcmRestartServer| command
    2. The |:YcmForceCompileAndDiagnostics| command
    3. The |:YcmDiags| command
-   4. The |:YcmShowDetailedDiagnostic| command
-   5. The |:YcmDebugInfo| command
-   6. The |:YcmToggleLogs| command
-   7. The |:YcmCompleter| command
+   4. The |:YcmClearDiags| command
+   5. The |:YcmShowDetailedDiagnostic| command
+   6. The |:YcmDebugInfo| command
+   7. The |:YcmToggleLogs| command
+   8. The |:YcmCompleter| command
   8. YcmCompleter Subcommands          |youcompleteme-ycmcompleter-subcommands|
    1. GoTo Commands                               |youcompleteme-goto-commands|
     1. The |GoToInclude| subcommand
@@ -147,56 +148,57 @@ Contents ~
    14. The |g:ycm_enable_diagnostic_signs| option
    15. The |g:ycm_enable_diagnostic_highlighting| option
    16. The |g:ycm_echo_current_diagnostic| option
-   17. The |g:ycm_auto_hover| option
-   18. The |g:ycm_filter_diagnostics| option
-   19. The |g:ycm_always_populate_location_list| option
-   20. The |g:ycm_open_loclist_on_ycm_diags| option
-   21. The |g:ycm_complete_in_comments| option
-   22. The |g:ycm_complete_in_strings| option
-   23. The |g:ycm_collect_identifiers_from_comments_and_strings| option
-   24. The |g:ycm_collect_identifiers_from_tags_files| option
-   25. The |g:ycm_seed_identifiers_with_syntax| option
-   26. The |g:ycm_extra_conf_vim_data| option
-   27. The |g:ycm_server_python_interpreter| option
-   28. The |g:ycm_keep_logfiles| option
-   29. The |g:ycm_log_level| option
-   30. The |g:ycm_auto_start_csharp_server| option
-   31. The |g:ycm_auto_stop_csharp_server| option
-   32. The |g:ycm_csharp_server_port| option
-   33. The |g:ycm_csharp_insert_namespace_expr| option
-   34. The |g:ycm_add_preview_to_completeopt| option
-   35. The |g:ycm_autoclose_preview_window_after_completion| option
-   36. The |g:ycm_autoclose_preview_window_after_insertion| option
-   37. The |g:ycm_max_diagnostics_to_display| option
-   38. The |g:ycm_key_list_select_completion| option
-   39. The |g:ycm_key_list_previous_completion| option
-   40. The |g:ycm_key_list_stop_completion| option
-   41. The |g:ycm_key_invoke_completion| option
-   42. The |g:ycm_key_detailed_diagnostics| option
-   43. The |g:ycm_show_detailed_diag_in_popup| option
-   44. The |g:ycm_global_ycm_extra_conf| option
-   45. The |g:ycm_confirm_extra_conf| option
-   46. The |g:ycm_extra_conf_globlist| option
-   47. The |g:ycm_filepath_completion_use_working_dir| option
-   48. The |g:ycm_semantic_triggers| option
-   49. The |g:ycm_cache_omnifunc| option
-   50. The |g:ycm_use_ultisnips_completer| option
-   51. The |g:ycm_goto_buffer_command| option
-   52. The |g:ycm_disable_for_files_larger_than_kb| option
-   53. The |g:ycm_use_clangd| option
-   54. The |g:ycm_clangd_binary_path| option
-   55. The |g:ycm_clangd_args| option
-   56. The |g:ycm_clangd_uses_ycmd_caching| option
-   57. The |g:ycm_language_server| option
-   58. The |g:ycm_disable_signature_help| option
-   59. The |g:ycm_signature_help_disable_syntax| option
-   60. The |g:ycm_gopls_binary_path| option
-   61. The |g:ycm_gopls_args| option
-   62. The |g:ycm_rls_binary_path| and 'g:ycm_rustc_binary_path' options
-   63. The |g:ycm_rust_toolchain_root| option
-   64. The |g:ycm_tsserver_binary_path| option
-   65. The |g:ycm_roslyn_binary_path| option
-   66. The |g:ycm_update_diagnostics_in_insert_mode| option
+   17. The |g:ycm_echo_all_diagnostics| option
+   18. The |g:ycm_auto_hover| option
+   19. The |g:ycm_filter_diagnostics| option
+   20. The |g:ycm_always_populate_location_list| option
+   21. The |g:ycm_open_loclist_on_ycm_diags| option
+   22. The |g:ycm_complete_in_comments| option
+   23. The |g:ycm_complete_in_strings| option
+   24. The |g:ycm_collect_identifiers_from_comments_and_strings| option
+   25. The |g:ycm_collect_identifiers_from_tags_files| option
+   26. The |g:ycm_seed_identifiers_with_syntax| option
+   27. The |g:ycm_extra_conf_vim_data| option
+   28. The |g:ycm_server_python_interpreter| option
+   29. The |g:ycm_keep_logfiles| option
+   30. The |g:ycm_log_level| option
+   31. The |g:ycm_auto_start_csharp_server| option
+   32. The |g:ycm_auto_stop_csharp_server| option
+   33. The |g:ycm_csharp_server_port| option
+   34. The |g:ycm_csharp_insert_namespace_expr| option
+   35. The |g:ycm_add_preview_to_completeopt| option
+   36. The |g:ycm_autoclose_preview_window_after_completion| option
+   37. The |g:ycm_autoclose_preview_window_after_insertion| option
+   38. The |g:ycm_max_diagnostics_to_display| option
+   39. The |g:ycm_key_list_select_completion| option
+   40. The |g:ycm_key_list_previous_completion| option
+   41. The |g:ycm_key_list_stop_completion| option
+   42. The |g:ycm_key_invoke_completion| option
+   43. The |g:ycm_key_detailed_diagnostics| option
+   44. The |g:ycm_show_detailed_diag_in_popup| option
+   45. The |g:ycm_global_ycm_extra_conf| option
+   46. The |g:ycm_confirm_extra_conf| option
+   47. The |g:ycm_extra_conf_globlist| option
+   48. The |g:ycm_filepath_completion_use_working_dir| option
+   49. The |g:ycm_semantic_triggers| option
+   50. The |g:ycm_cache_omnifunc| option
+   51. The |g:ycm_use_ultisnips_completer| option
+   52. The |g:ycm_goto_buffer_command| option
+   53. The |g:ycm_disable_for_files_larger_than_kb| option
+   54. The |g:ycm_use_clangd| option
+   55. The |g:ycm_clangd_binary_path| option
+   56. The |g:ycm_clangd_args| option
+   57. The |g:ycm_clangd_uses_ycmd_caching| option
+   58. The |g:ycm_language_server| option
+   59. The |g:ycm_disable_signature_help| option
+   60. The |g:ycm_signature_help_disable_syntax| option
+   61. The |g:ycm_gopls_binary_path| option
+   62. The |g:ycm_gopls_args| option
+   63. The |g:ycm_rls_binary_path| and 'g:ycm_rustc_binary_path' options
+   64. The |g:ycm_rust_toolchain_root| option
+   65. The |g:ycm_tsserver_binary_path| option
+   66. The |g:ycm_roslyn_binary_path| option
+   67. The |g:ycm_update_diagnostics_in_insert_mode| option
   12. FAQ                                                   |youcompleteme-faq|
   13. Contributor Code of Conduct   |youcompleteme-contributor-code-of-conduct|
   14. Contact                                           |youcompleteme-contact|
@@ -2218,6 +2220,15 @@ location list from opening, but still have it filled with new diagnostic data.
 See the _Options_ section for details.
 
 -------------------------------------------------------------------------------
+The *:YcmClearDiags* command
+
+Hides the diagnostics in the current buffer (signs, highlighting, virtual text
+and the echoed diagnostic) until they are next updated, for example when you
+next edit the file or call |:YcmForceCompileAndDiagnostics|. This can be useful
+when there are many diagnostics you already know about and they are getting in
+the way. ':YcmClearDiags all' hides the diagnostics in all buffers.
+
+-------------------------------------------------------------------------------
 The *:YcmShowDetailedDiagnostic* command
 
 This command shows the full diagnostic text when the user's cursor is on the
@@ -3263,6 +3274,27 @@ Valid values:
   let g:ycm_echo_current_diagnostic = 1
   " Or, when you have Vim supporting virtual text
   let g:ycm_echo_current_diagnostic = 'virtual-text'
+<
+-------------------------------------------------------------------------------
+The *g:ycm_echo_all_diagnostics* option
+
+When this option is set to 1, and your Vim supports virtual text, YCM displays
+the first diagnostic of every line that has diagnostics, as virtual text, in
+the same way as |g:ycm_echo_current_diagnostic| set to "'virtual-text'" does
+for the current line. The most severe diagnostic on the line is displayed, and
+if there are others, how many, e.g. '[+2]'. This is particularly useful with
+compilers like clang and rustc, which add notes about a diagnostic to other
+lines.
+
+With this option set, |g:ycm_echo_current_diagnostic| set to "'virtual-text'"
+displays nothing more, but set to '1' still echoes the current line's
+diagnostic.
+
+This option has no effect in Neovim.
+
+Default: '0'
+>
+  let g:ycm_echo_all_diagnostics = 1
 <
 -------------------------------------------------------------------------------
 The *g:ycm_auto_hover* option

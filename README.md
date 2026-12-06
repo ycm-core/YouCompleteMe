@@ -1963,6 +1963,14 @@ The `g:ycm_open_loclist_on_ycm_diags` option can be used to prevent the location
 list from opening, but still have it filled with new diagnostic data. See the
 _Options_ section for details.
 
+### The `:YcmClearDiags` command
+
+Hides the diagnostics in the current buffer (signs, highlighting, virtual text
+and the echoed diagnostic) until they are next updated, for example when you
+next edit the file or call `:YcmForceCompileAndDiagnostics`. This can be useful
+when there are many diagnostics you already know about and they are getting in
+the way. `:YcmClearDiags all` hides the diagnostics in all buffers.
+
 ### The `:YcmShowDetailedDiagnostic` command
 
 This command shows the full diagnostic text when the user's cursor is on the
@@ -2994,6 +3002,28 @@ Valid values:
 let g:ycm_echo_current_diagnostic = 1
 " Or, when you have Vim supporting virtual text
 let g:ycm_echo_current_diagnostic = 'virtual-text'
+```
+
+### The `g:ycm_echo_all_diagnostics` option
+
+When this option is set to 1, and your Vim supports virtual text, YCM displays
+the first diagnostic of every line that has diagnostics, as virtual text, in
+the same way as `g:ycm_echo_current_diagnostic` set to `'virtual-text'` does
+for the current line. The most severe diagnostic on the line is displayed, and
+if there are others, how many, e.g. ` [+2]`. This is particularly useful with
+compilers like clang and rustc, which add notes about a diagnostic to other
+lines.
+
+With this option set, `g:ycm_echo_current_diagnostic` set to `'virtual-text'`
+displays nothing more, but set to `1` still echoes the current line's
+diagnostic.
+
+This option has no effect in Neovim.
+
+Default: `0`
+
+```viml
+let g:ycm_echo_all_diagnostics = 1
 ```
 
 ### The `g:ycm_auto_hover` option

@@ -76,6 +76,9 @@ class DiagnosticInterface:
 
 
   def RefreshDiagnosticsUI( self, open_on_edit = False ):
+    if self._EchoingAllDiagnostics():
+      self._EchoAllDiagnostics()
+
     if self._user_options[ 'echo_current_diagnostic' ]:
       self._EchoDiagnostic()
 
@@ -89,6 +92,9 @@ class DiagnosticInterface:
 
 
   def ClearDiagnosticsUI( self ):
+    if self._EchoingAllDiagnostics():
+      self._ClearDiagnosticVirtualText()
+
     if self._user_options[ 'echo_current_diagnostic' ]:
       self._ClearCurrentDiagnostic()
 
@@ -129,16 +135,31 @@ class DiagnosticInterface:
     self._EchoDiagnosticText( line_num, first_diag, text )
 
 
+  def _EchoingAllDiagnostics( self ):
+    """g:ycm_echo_all_diagnostics: show the first diagnostic on every line as
+    virtual text (Vim only)"""
+    return ( self._user_options[ 'echo_all_diagnostics' ] and
+             not vimsupport.VimIsNeovim() )
+
+
+  def _EchoingCurrentDiagnosticAsVirtualText( self ):
+    return ( not vimsupport.VimIsNeovim() and
+             self._user_options[ 'echo_current_diagnostic' ] == 'virtual-text' )
+
+
+  def _ClearDiagnosticVirtualText( self ):
+    tp.ClearTextProperties( self._bufnr,
+                            prop_types = [ 'YcmVirtDiagPadding',
+                                           'YcmVirtDiagError',
+                                           'YcmVirtDiagWarning' ] )
+
+
   def _ClearCurrentDiagnostic( self, will_be_replaced=False ):
     if not self._diag_message_needs_clearing:
       return
 
-    if ( not vimsupport.VimIsNeovim() and
-         self._user_options[ 'echo_current_diagnostic' ] == 'virtual-text' ):
-      tp.ClearTextProperties( self._bufnr,
-                              prop_types = [ 'YcmVirtDiagPadding',
-                                             'YcmVirtDiagError',
-                                             'YcmVirtDiagWarning' ] )
+    if self._EchoingCurrentDiagnosticAsVirtualText():
+      self._ClearDiagnosticVirtualText()
     else:
       if not will_be_replaced:
         vimsupport.PostVimMessage( '', warning = False )
@@ -146,37 +167,67 @@ class DiagnosticInterface:
     self._diag_message_needs_clearing = False
 
 
+  def _PlaceDiagnosticVirtualText( self, line_num, first_diag, text ):
+    def MakeVirtualTextProperty( prop_type, text, position='after' ):
+      vimsupport.AddTextProperty( self._bufnr,
+                                  line_num,
+                                  0,
+                                  prop_type,
+                                  {
+                                    'text': text,
+                                    'text_align': position,
+                                    'text_wrap': 'wrap'
+                                  } )
+
+    if vim.options[ 'ambiwidth' ] != 'double':
+      marker = '⚠'
+    else:
+      marker = '>'
+
+    MakeVirtualTextProperty(
+      'YcmVirtDiagPadding',
+      ' ' * vim.buffers[ self._bufnr ].options[ 'shiftwidth' ] ),
+    MakeVirtualTextProperty(
+      'YcmVirtDiagError' if _DiagnosticIsError( first_diag )
+                     else 'YcmVirtDiagWarning',
+      marker + ' ' + [ line for line in text.splitlines() if line ][ 0 ] )
+
+
+  def _EchoAllDiagnostics( self ):
+    self._ClearDiagnosticVirtualText()
+
+    # One virtual text per line on which diagnostics start (not on every line
+    # they span, like _line_to_diags), with the most severe first
+    line_to_diags = defaultdict( list )
+    for diag in self._diagnostics:
+      start = diag[ 'location_extent' ][ 'start' ]
+      if vimsupport.GetBufferNumberForFilename( start[ 'filepath' ] ) == \
+          self._bufnr:
+        line_to_diags[ start[ 'line_num' ] ].append( diag )
+
+    for line_num, diags in line_to_diags.items():
+      diags.sort( key = _DiagnosticSortKey )
+      text = diags[ 0 ][ 'text' ]
+      if len( diags ) > 1:
+        text += ' [+' + str( len( diags ) - 1 ) + ']'
+      try:
+        self._PlaceDiagnosticVirtualText( line_num, diags[ 0 ], text )
+      except vim.error as e:
+        # The diagnostics are stale (the buffer changed since they were
+        # computed); fresh ones will be drawn when they arrive
+        if 'E964:' not in str( e ) and 'E966:' not in str( e ):
+          raise
+
+
   def _EchoDiagnosticText( self, line_num, first_diag, text ):
     self._ClearCurrentDiagnostic( bool( text ) )
 
-    if ( not vimsupport.VimIsNeovim() and
-         self._user_options[ 'echo_current_diagnostic' ] == 'virtual-text' ):
-      if not text:
+    if self._EchoingCurrentDiagnosticAsVirtualText():
+      if not text or self._EchoingAllDiagnostics():
+        # Nothing to show, or it's already shown
         return
 
-      def MakeVritualTextProperty( prop_type, text, position='after' ):
-        vimsupport.AddTextProperty( self._bufnr,
-                                    line_num,
-                                    0,
-                                    prop_type,
-                                    {
-                                      'text': text,
-                                      'text_align': position,
-                                      'text_wrap': 'wrap'
-                                    } )
-
-      if vim.options[ 'ambiwidth' ] != 'double':
-        marker = '⚠'
-      else:
-        marker = '>'
-
-      MakeVritualTextProperty(
-        'YcmVirtDiagPadding',
-        ' ' * vim.buffers[ self._bufnr ].options[ 'shiftwidth' ] ),
-      MakeVritualTextProperty(
-        'YcmVirtDiagError' if _DiagnosticIsError( first_diag )
-                       else 'YcmVirtDiagWarning',
-        marker + ' ' + [ line for line in text.splitlines() if line ][ 0 ] )
+      self._PlaceDiagnosticVirtualText( line_num, first_diag, text )
     else:
       if not text:
         # We already cleared it
