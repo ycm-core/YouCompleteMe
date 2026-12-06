@@ -39,6 +39,9 @@ BUFNR_REGEX = re.compile(
 BUFWINNR_REGEX = re.compile( '^bufwinnr\\( (?P<buffer_number>[0-9]+) \\)$' )
 BWIPEOUT_REGEX = re.compile(
   '^(?:silent! )bwipeout!? (?P<buffer_number>[0-9]+)$' )
+ALLOWED_FOR_BUFFER_REGEX = re.compile(
+  '^youcompleteme#filetypes#AllowedForBuffer\\( '
+  '(?P<buffer_number>[0-9]+) \\)$' )
 GETBUFVAR_REGEX = re.compile(
   '^getbufvar\\((?P<buffer_number>[0-9]+), "(?P<option>.+)"\\)( \\?\\? 0)?$' )
 PROP_LIST_REGEX = re.compile(
@@ -151,6 +154,15 @@ def _MockGetBufferVariable( buffer_number, option ):
   return ''
 
 
+def _MockAllowedForBuffer( buffer_number ):
+  # Mirrors youcompleteme#filetypes#AllowedForBuffer with the default options
+  for vim_buffer in VIM_MOCK.buffers:
+    if vim_buffer.number == buffer_number:
+      return int( vim_buffer.buftype not in [ 'help', 'terminal', 'quickfix',
+                                              'popup', 'nofile' ] )
+  return 0
+
+
 def _MockVimBufferEval( value ):
   if value == '&omnifunc':
     return VIM_MOCK.current.buffer.omnifunc_name
@@ -173,6 +185,11 @@ def _MockVimBufferEval( value ):
     buffer_number = int( match.group( 'buffer_number' ) )
     option = match.group( 'option' )
     return _MockGetBufferVariable( buffer_number, option )
+
+  match = ALLOWED_FOR_BUFFER_REGEX.search( value )
+  if match:
+    buffer_number = int( match.group( 'buffer_number' ) )
+    return _MockAllowedForBuffer( buffer_number )
 
   current_buffer = VIM_MOCK.current.buffer
   match = re.search( OMNIFUNC_REGEX_FORMAT.format(
@@ -403,6 +420,7 @@ class VimBuffer:
    - |filetype| : buffer filetype. Empty string if no filetype is set;
    - |modified| : True if the buffer has unsaved changes, False otherwise;
    - |bufhidden|: value of the 'bufhidden' option (see :h bufhidden);
+   - |buftype|  : value of the 'buftype' option (see :h buftype);
    - |vars|:      dict for buffer-local variables
    - |omnifunc| : omni completion function used by the buffer. Must be a Python
                   function that takes the same arguments and returns the same
@@ -420,6 +438,7 @@ class VimBuffer:
                       filetype = '',
                       modified = False,
                       bufhidden = '',
+                      buftype = '',
                       omnifunc = None,
                       visual_start = None,
                       visual_end = None,
@@ -430,6 +449,7 @@ class VimBuffer:
     self.filetype = filetype
     self.modified = modified
     self.bufhidden = bufhidden
+    self.buftype = buftype
     self.omnifunc = omnifunc
     self.omnifunc_name = omnifunc.__name__ if omnifunc else ''
     self.changedtick = 1

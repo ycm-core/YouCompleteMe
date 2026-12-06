@@ -126,6 +126,11 @@ def GetBufferData( buffer_object ):
   }
 
 
+def BufferAllowedInRequests( buffer_object ):
+  return GetBoolValue( 'youcompleteme#filetypes#AllowedForBuffer( '
+                       f'{ buffer_object.number } )' )
+
+
 def GetUnsavedAndSpecifiedBufferData( included_buffer, included_filepath ):
   """Build part of the request containing the contents and filetypes of all
   dirty buffers as well as the buffer |included_buffer| with its filepath
@@ -134,6 +139,11 @@ def GetUnsavedAndSpecifiedBufferData( included_buffer, included_filepath ):
 
   for buffer_object in vim.buffers:
     if not BufferModified( buffer_object ):
+      continue
+
+    # Don't send buffers YCM doesn't work in (help, terminals, blacklisted
+    # filetypes, ...); they can be large and ycmd can't use them
+    if not BufferAllowedInRequests( buffer_object ):
       continue
 
     filepath = GetBufferFilepath( buffer_object )
