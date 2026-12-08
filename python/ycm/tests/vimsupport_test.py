@@ -21,8 +21,8 @@ from ycm.tests.test_utils import ( CurrentWorkingDirectory, ExtendedMock,
 MockVimModule()
 
 from ycm import vimsupport
-from hamcrest import ( assert_that, calling, contains_exactly, empty, equal_to,
-                       has_entry, raises )
+from hamcrest import ( all_of, assert_that, calling, contains_exactly, empty,
+                       equal_to, has_entry, has_key, not_, raises )
 from unittest import TestCase
 from unittest.mock import MagicMock, call, patch
 from ycmd.utils import ToBytes
@@ -1552,6 +1552,40 @@ class VimsupportTest( TestCase ):
                                                                 filepath ),
                    has_entry( filepath,
                               has_entry( 'contents', 'abc\nfДa\n' ) ) )
+
+
+  def test_GetUnsavedAndSpecifiedBufferData_SkipsUnsupportedBuffers( self ):
+    current = VimBuffer( os.path.realpath( 'current' ), number = 1 )
+    modified = VimBuffer( os.path.realpath( 'modified' ),
+                          number = 2,
+                          modified = True )
+    terminal = VimBuffer( os.path.realpath( 'terminal' ),
+                          number = 3,
+                          modified = True,
+                          buftype = 'terminal' )
+    unmodified = VimBuffer( os.path.realpath( 'unmodified' ), number = 4 )
+    with patch( 'vim.buffers', [ current, modified, terminal, unmodified ] ):
+      assert_that(
+        vimsupport.GetUnsavedAndSpecifiedBufferData( current, current.name ),
+        all_of( has_key( current.name ),
+                has_key( modified.name ),
+                not_( has_key( terminal.name ) ),
+                not_( has_key( unmodified.name ) ) ) )
+
+
+  def test_GetUnsavedAndSpecifiedBufferData_AlwaysIncludesSpecifiedBuffer(
+      self ):
+    # Even if it's one YCM doesn't otherwise work in, the buffer a request is
+    # explicitly about is always sent
+    help_buffer = VimBuffer( os.path.realpath( 'help' ),
+                             number = 1,
+                             modified = True,
+                             buftype = 'help' )
+    with patch( 'vim.buffers', [ help_buffer ] ):
+      assert_that(
+        vimsupport.GetUnsavedAndSpecifiedBufferData( help_buffer,
+                                                     help_buffer.name ),
+        has_key( help_buffer.name ) )
 
 
   def test_GetBufferFilepath_NoBufferName_UnicodeWorkingDirectory( self ):
