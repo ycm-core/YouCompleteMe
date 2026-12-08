@@ -186,21 +186,22 @@ Contents ~
    50. The |g:ycm_cache_omnifunc| option
    51. The |g:ycm_use_ultisnips_completer| option
    52. The |g:ycm_goto_buffer_command| option
-   53. The |g:ycm_disable_for_files_larger_than_kb| option
-   54. The |g:ycm_use_clangd| option
-   55. The |g:ycm_clangd_binary_path| option
-   56. The |g:ycm_clangd_args| option
-   57. The |g:ycm_clangd_uses_ycmd_caching| option
-   58. The |g:ycm_language_server| option
-   59. The |g:ycm_disable_signature_help| option
-   60. The |g:ycm_signature_help_disable_syntax| option
-   61. The |g:ycm_gopls_binary_path| option
-   62. The |g:ycm_gopls_args| option
-   63. The |g:ycm_rls_binary_path| and 'g:ycm_rustc_binary_path' options
-   64. The |g:ycm_rust_toolchain_root| option
-   65. The |g:ycm_tsserver_binary_path| option
-   66. The |g:ycm_roslyn_binary_path| option
-   67. The |g:ycm_update_diagnostics_in_insert_mode| option
+   53. The |g:ycm_format_on_save| option
+   54. The |g:ycm_disable_for_files_larger_than_kb| option
+   55. The |g:ycm_use_clangd| option
+   56. The |g:ycm_clangd_binary_path| option
+   57. The |g:ycm_clangd_args| option
+   58. The |g:ycm_clangd_uses_ycmd_caching| option
+   59. The |g:ycm_language_server| option
+   60. The |g:ycm_disable_signature_help| option
+   61. The |g:ycm_signature_help_disable_syntax| option
+   62. The |g:ycm_gopls_binary_path| option
+   63. The |g:ycm_gopls_args| option
+   64. The |g:ycm_rls_binary_path| and 'g:ycm_rustc_binary_path' options
+   65. The |g:ycm_rust_toolchain_root| option
+   66. The |g:ycm_tsserver_binary_path| option
+   67. The |g:ycm_roslyn_binary_path| option
+   68. The |g:ycm_update_diagnostics_in_insert_mode| option
   12. FAQ                                                   |youcompleteme-faq|
   13. Contributor Code of Conduct   |youcompleteme-contributor-code-of-conduct|
   14. Contact                                           |youcompleteme-contact|
@@ -2700,6 +2701,9 @@ Format' to format it from line 2 to line 5.
 Supported in filetypes: 'c, cpp, objc, objcpp, cuda, java, javascript, go,
 typescript, rust, cs'
 
+To format the whole buffer each time you save it, see the
+|g:ycm_format_on_save| option.
+
 -------------------------------------------------------------------------------
 The *OrganizeImports* subcommand
 
@@ -3980,6 +3984,23 @@ To open in a new tab page, use the ':tab' modifier with the "'split'" or
 Default: "'same-buffer'"
 >
   let g:ycm_goto_buffer_command = 'same-buffer'
+<
+-------------------------------------------------------------------------------
+The *g:ycm_format_on_save* option
+
+When this option is set to '1', YCM formats the whole buffer, using the
+|Format| subcommand, each time you save it (':write' etc.), before it's
+written. Nothing happens for filetypes whose completer doesn't support
+|Format|, and when only part of the buffer is written (e.g. ":'<,'>w file").
+
+You can also enable or disable it for a buffer by setting
+*b:ycm_format_on_save* to '1' or '0', which takes precedence over this
+option, e.g. in an ftplugin. Calling
+'youcompleteme#EnableFormatOnSaveForThisBuffer()' sets it to '1'.
+
+Default: '0'
+>
+  let g:ycm_format_on_save = 1
 <
 -------------------------------------------------------------------------------
 The *g:ycm_disable_for_files_larger_than_kb* option

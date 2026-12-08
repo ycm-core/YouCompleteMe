@@ -190,6 +190,7 @@ function! youcompleteme#Enable()
     " useful if the buffer filetype is set (we ignore the buffer if there is no
     " filetype) and if so, the FileType event has triggered before and thus the
     " buffer is already parsed.
+    autocmd BufWritePre * call s:OnBufWritePre()
     autocmd BufWritePost,FileWritePost * call s:OnFileSave()
     autocmd FileType * call s:OnFileTypeSet()
     autocmd BufEnter,CmdwinEnter,WinEnter * call s:OnBufferEnter()
@@ -733,6 +734,9 @@ function! s:OnFileTypeSet()
     return
   endif
 
+  " The completer may be different now
+  unlet! b:ycm_format_supported
+
   call s:SetUpCompleteopt()
   call s:EnableCompletingInCurrentBuffer()
   call s:StartMessagePoll()
@@ -740,6 +744,40 @@ function! s:OnFileTypeSet()
 
   py3 ycm_state.OnFileTypeSet()
   call s:OnFileReadyToParse( 1 )
+endfunction
+
+
+function! youcompleteme#EnableFormatOnSaveForThisBuffer() abort
+  let b:ycm_format_on_save = 1
+endfunction
+
+
+" Format the buffer before it's written, if enabled (g:ycm_format_on_save or
+" b:ycm_format_on_save) and the completer supports formatting. Only on
+" BufWritePre, not FileWritePre: the latter is for writing part of the buffer,
+" e.g. :'<,'>w file, and we'd format the whole buffer.
+function! s:OnBufWritePre() abort
+  " Vim makes the buffer being written the current one while it's written
+  if str2nr( expand( '<abuf>' ) ) != bufnr()
+    return
+  endif
+
+  if !get( b:, 'ycm_format_on_save', g:ycm_format_on_save )
+    return
+  endif
+
+  if !s:AllowedToCompleteInCurrentBuffer() || !get( b:, 'ycm_completing' )
+    return
+  endif
+
+  if !exists( 'b:ycm_format_supported' )
+    let b:ycm_format_supported =
+          \ index( youcompleteme#GetDefinedSubcommands(), 'Format' ) >= 0
+  endif
+
+  if b:ycm_format_supported
+    YcmCompleter Format
+  endif
 endfunction
 
 
