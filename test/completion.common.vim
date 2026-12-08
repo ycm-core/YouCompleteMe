@@ -118,11 +118,15 @@ function! Test_Enter_Delete_Chars_Updates_Filter()
 
   function! Check2( id )
     call WaitForCompletion()
-    call CheckCompletionItemsContainsExactly( [
-          \ 'operator=(…)',
-          \ 'colourOfLine',
-          \ 'lengthOfLine',
-          \ 'RED_AND_YELLOW' ] )
+    " clangd lists the copy and move assignment operators separately, in no
+    " particular order
+    call assert_equal( sort( [ 'operator=(Line &&)',
+                             \ 'operator=(const Line &)',
+                             \ 'colourOfLine',
+                             \ 'lengthOfLine',
+                             \ 'RED_AND_YELLOW' ] ),
+                     \ sort( map( complete_info( [ 'items' ] ).items,
+                     \            'v:val.abbr' ) ) )
     call FeedAndCheckAgain( 'w', funcref( 'Check3' ) )
   endfunction
 

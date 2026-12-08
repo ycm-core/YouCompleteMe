@@ -394,7 +394,7 @@ The following additional language support options are available:
 - JavaScript and TypeScript support: install [Node.js 18+ and npm][npm-install] and
   add `--ts-completer` when calling `install.py`.
 - Rust support: add `--rust-completer` when calling `install.py`.
-- Java support: install [JDK 17][jdk-install] and add
+- Java support: install [JDK 25][jdk-install] and add
   `--java-completer` when calling `install.py`.
 
 To simply compile with everything enabled, there's a `--all` flag. So, to
@@ -431,7 +431,7 @@ apt install build-essential cmake vim-nox python3-dev
 - Install mono-complete, go, node, java, and npm
 
 ```
-apt install mono-complete golang nodejs openjdk-17-jdk openjdk-17-jre npm
+apt install mono-complete golang nodejs openjdk-25-jdk openjdk-25-jre npm
 ```
 
 - Compile YCM
@@ -502,7 +502,7 @@ The following additional language support options are available:
 - JavaScript and TypeScript support: install [Node.js 18+ and npm][npm-install] and
   add `--ts-completer` when calling `install.py`.
 - Rust support: add `--rust-completer` when calling `install.py`.
-- Java support: install [JDK 17][jdk-install] and add
+- Java support: install [JDK 25][jdk-install] and add
   `--java-completer` when calling `install.py`.
 
 To simply compile with everything enabled, there's a `--all` flag. So, to
@@ -620,7 +620,7 @@ The following additional language support options are available:
 - JavaScript and TypeScript support: install [Node.js 18+ and npm][npm-install] and
   add `--ts-completer` when calling `install.py`.
 - Rust support: add `--rust-completer` when calling `install.py`.
-- Java support: install [JDK 17][jdk-install] and add
+- Java support: install [JDK 25][jdk-install] and add
   `--java-completer` when calling `install.py`.
 
 To simply compile with everything enabled, there's a `--all` flag. So, to
@@ -762,7 +762,9 @@ Quick Feature Summary
 * Type information for identifiers (`GetType`)
 * Renaming symbols (`RefactorRename <new name>`)
 * Code formatting (`Format`)
-* Management of `rust-analyzer` server instance
+* Macro expansion (`ExpandMacro`)
+* Management of `rust-analyzer` server instance (including
+  `RebuildProcMacros`)
 * Semantic highlighting
 * Inlay hints
 * Call hierarchy
@@ -1120,7 +1122,7 @@ $ EXTRA_CMAKE_ARGS='-DPATH_TO_LLVM_ROOT=/path/to/your/llvm' ./install.py --clang
 ```
 
 Please note that if using custom `clangd` or `libclang` it _must_ match the
-version that YCM requires. Currently YCM requires ***clang 17.0.1***.
+version that YCM requires. Currently YCM requires ***clang 23.1.7***.
 
 #### Compile flags
 
@@ -2271,6 +2273,13 @@ latency.
 
 Supported in filetypes: `c, cpp, objc, objcpp, cuda`
 
+#### The `ExpandMacro` subcommand
+
+Displays the recursive expansion of the macro invocation under the cursor in
+the preview window, as Rust code.
+
+Supported in filetypes: `rust`
+
 ### Refactoring Commands
 
 These commands make changes to your source code in order to perform refactoring
@@ -2424,6 +2433,14 @@ solution, files are changed outside of Vim, or whenever Omnisharp-Roslyn cache
 is out-of-sync.
 
 Supported in filetypes: `cs`
+
+#### The `RebuildProcMacros` subcommand
+
+Instructs rust-analyzer to rebuild the workspace's procedural macros (and run
+its build scripts). This is useful when you have changed a procedural macro,
+as rust-analyzer otherwise keeps using the old one.
+
+Supported in filetypes: `rust`
 
 Functions
 --------
