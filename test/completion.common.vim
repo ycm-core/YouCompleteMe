@@ -376,6 +376,11 @@ function! Test_Select_Next_Previous_InsertModeMapping()
 
   inoremap <C-n> <Down>
 
+  " Since Vim 9.2.0624, Insert mode mappings of <C-n> apply while complete()
+  " completion is active, so <Down> selects the next item without inserting it.
+  " Before that, the mapping was ignored and <C-n> inserted the item.
+  let s:mapped_in_pum = has( 'patch-9.2.0624' )
+
   " Required to trigger TextChangedI
   " https://github.com/vim/vim/issues/4665#event-2480928194
   call test_override( 'char_avail', 1 )
@@ -391,7 +396,8 @@ function! Test_Select_Next_Previous_InsertModeMapping()
 
   function! Check2( id )
     call WaitForCompletion()
-    call CheckCurrentLine( '  foo.c' )
+    call CheckCurrentLine( s:mapped_in_pum ? '  foo.' : '  foo.c' )
+    call assert_equal( 0, complete_info( [ 'selected' ] ).selected )
     call CheckCompletionItemsContainsExactly( [ 'c', 'x', 'y' ] )
 
     call FeedAndCheckAgain( "\<C-n>", funcref( 'Check3' ) )
@@ -399,13 +405,18 @@ function! Test_Select_Next_Previous_InsertModeMapping()
 
   function! Check3( id )
     call WaitForCompletion()
-    call CheckCurrentLine( '  foo.x' )
+    call CheckCurrentLine( s:mapped_in_pum ? '  foo.' : '  foo.x' )
+    call assert_equal( 1, complete_info( [ 'selected' ] ).selected )
     call CheckCompletionItemsContainsExactly( [ 'c', 'x', 'y' ] )
 
-    call FeedAndCheckAgain( "\<BS>a", funcref( 'Check4' ) )
+    " Type something with no completions, leaving '  foo.a'
+    call FeedAndCheckAgain( s:mapped_in_pum ? 'a' : "\<BS>a",
+                          \ funcref( 'Check4' ) )
   endfunction
 
   function! Check4( id )
+    " There are no completions now, so YCM closes the menu
+    call WaitForAssert( { -> assert_false( pumvisible(), 'pumvisible()' ) } )
     call CheckCurrentLine( '  foo.a' )
     call CheckCompletionItemsContainsExactly( [] )
     call FeedAndCheckAgain( "\<C-n>", funcref( 'Check5' ) )
@@ -426,6 +437,7 @@ function! Test_Select_Next_Previous_InsertModeMapping()
 
   call test_override( 'ALL', 0 )
   iunmap <C-n>
+  unlet s:mapped_in_pum
 endfunction
 
 function! Test_Completion_WorksWithoutMovingCursor()
