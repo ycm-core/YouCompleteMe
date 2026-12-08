@@ -515,3 +515,30 @@ endfunction
 function! TearDown_Test_Virtual_Text_For_All_Diagnostics()
   call youcompleteme#test#setup#PopGlobal( 'ycm_echo_all_diagnostics' )
 endfunction
+
+function! Test_Virtual_Text_Diagnostic_After_Other_Virtual_Text()
+  " Other plugins' virtual text (with the default priority) comes before our
+  " diagnostic, and our padding comes before the diagnostic text, whatever
+  " order they're added in.
+  for other_first in [ v:false, v:true ]
+    enew!
+    call setline( 1, 'int x;' )
+    call prop_type_add( 'TestOtherVirtText', {} )
+    let props = [ [ 'YcmVirtDiagPadding', '  ' ],
+                \ [ 'YcmVirtDiagError', 'E: bad' ] ]
+    let other = [ [ 'TestOtherVirtText', '<other>' ] ]
+    for [ type, text ] in other_first ? other + props : props + other
+      call prop_add( 1, 0, { 'type': type,
+                           \ 'text': text,
+                           \ 'text_align': 'after' } )
+    endfor
+    redraw
+
+    let row = join( map( range( 1, 30 ), 'screenstring( 1, v:val )' ), '' )
+    call assert_equal( 'int x;<other>  E: bad', trim( row, ' ', 2 ),
+                     \ 'other added first: ' . other_first )
+
+    call prop_type_delete( 'TestOtherVirtText' )
+    bwipe!
+  endfor
+endfunction
