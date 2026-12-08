@@ -17,6 +17,14 @@ function! TearDown()
   call youcompleteme#test#setup#CleanUp()
 endfunction
 
+" Since Vim 9.1.0949, a popup that isn't "fixed" is moved left when its text
+" would otherwise be cut off at the right edge of the screen. The detailed
+" diagnostics in these tests are long enough that it's moved to the first
+" column, rather than being placed at the diagnostic.
+function! s:PopupCol( col )
+  return has( 'patch-9.1.0949' ) ? 1 : a:col
+endfunction
+
 function! Test_Diagnostics_Update_In_Insert_Mode()
   call youcompleteme#test#setup#OpenFile(
     \ '/test/testdata/cpp/new_file.cpp', {} )
@@ -283,7 +291,7 @@ function! Test_ShowDetailedDiagnostic_PopupAtCursor()
 
   call youcompleteme#test#popup#CheckPopupPosition( id, {
         \ 'visible': 1,
-        \ 'col': 16,
+        \ 'col': s:PopupCol( 16 ),
         \ 'line': 4,
         \ } )
   call assert_equal(
@@ -337,7 +345,7 @@ function! Test_ShowDetailedDiagnostic_Popup_WithCharacters()
 
   call youcompleteme#test#popup#CheckPopupPosition( id, {
         \ 'visible': 1,
-        \ 'col': 7,
+        \ 'col': s:PopupCol( 7 ),
         \ 'line': 5,
         \ } )
   call assert_match(
@@ -382,11 +390,11 @@ function! Test_ShowDetailedDiagnostic_Popup_MultilineDiagNotFromStartOfLine()
     call assert_equal( len( popup_list() ), 1 )
     let id = popup_list()[ 0 ]
     call assert_notequal( 0, id, "Couldn't find popup!" )
-    call assert_equal( [ 3, 10 ], win_screenpos( id ) )
+    call assert_equal( [ 3, s:PopupCol( 10 ) ], win_screenpos( id ) )
 
     call youcompleteme#test#popup#CheckPopupPosition( id, {
           \ 'visible': 1,
-          \ 'col': 10,
+          \ 'col': s:PopupCol( 10 ),
           \ 'line': 3,
           \ } )
     call assert_match(
@@ -431,11 +439,11 @@ function! Test_ShowDetailedDiagnostic_Popup_MultilineDiagFromStartOfLine()
     call assert_equal( 1, len( popup_list() ) )
     let id = popup_list()[ 0 ]
     call assert_notequal( 0, id, "Couldn't find popup!" )
-    call assert_equal( [ 3, 13 ], win_screenpos( id ) )
+    call assert_equal( [ 3, s:PopupCol( 13 ) ], win_screenpos( id ) )
 
     call youcompleteme#test#popup#CheckPopupPosition( id, {
           \ 'visible': 1,
-          \ 'col': 13,
+          \ 'col': s:PopupCol( 13 ),
           \ 'line': 3,
           \ } )
     call assert_match(
