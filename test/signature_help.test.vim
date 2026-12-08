@@ -795,6 +795,9 @@ endfunction
 function! Test_Signature_Help_Manual_HideShow()
   call youcompleteme#test#setup#OpenFile(
         \ 'test/testdata/cpp/complete_with_sig_help.cc', {} )
+  " The popup's column depends on the sign column, so don't let it depend on
+  " whether the diagnostics have arrived yet
+  setlocal signcolumn=yes
   call s:WaitForSigHelpAvailable( 'cpp' )
 
   call setpos( '.', [ 0, 10, 1 ] )
@@ -829,6 +832,7 @@ function! Test_Signature_Help_Manual_HideShow()
   call FeedAndCheckMain( 'iprintf(', funcref( 'Check' ) )
 
   call test_override( 'ALL', 0 )
+  setlocal signcolumn&
 
   delfunc! Check
   delfunc! Check2
@@ -846,6 +850,9 @@ endfunction
 function! Test_Signature_Help_Manual_NoSigs()
   call youcompleteme#test#setup#OpenFile(
         \ 'test/testdata/cpp/complete_with_sig_help.cc', {} )
+  " The popup's column depends on the sign column, so don't let it depend on
+  " whether the diagnostics have arrived yet
+  setlocal signcolumn=yes
   call s:WaitForSigHelpAvailable( 'cpp' )
 
   call setpos( '.', [ 0, 10, 1 ] )
@@ -883,6 +890,7 @@ function! Test_Signature_Help_Manual_NoSigs()
   call FeedAndCheckMain( 'iprintf(', funcref( 'CheckSigs' ) )
 
   call test_override( 'ALL', 0 )
+  setlocal signcolumn&
 
   delfunc! CheckSigs
   delfunc! CheckSigsClosed

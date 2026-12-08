@@ -162,11 +162,15 @@ def UpdateSignatureHelp( state, signature_info ): # noqa
   # Vim stops shifting the popup to the left if we turn on soft-wrapping.
   # Instead, we want to first shift the popup to the left and then
   # and then turn on wrapping.
+  #
+  # The popup is "fixed", so we must make sure it fits on the screen ourselves,
+  # including its padding: since Vim 9.2.0419, Vim cuts off the text rather than
+  # moving the popup left.
   max_line_length = max( len( item[ 'text' ] ) for item in buf_lines )
+  popup_width = max_line_length + 2 # +2 for the padding
   vim_width = vimsupport.GetIntValue( '&columns' )
-  line_available = vim_width - max( col, 1 )
-  if max_line_length > line_available:
-    col = vim_width - max_line_length
+  if max( col, 1 ) + popup_width - 1 > vim_width:
+    col = vim_width - popup_width + 1
 
   if col <= 0:
     col = 1
