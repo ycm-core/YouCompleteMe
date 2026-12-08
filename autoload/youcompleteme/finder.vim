@@ -107,8 +107,11 @@ scriptencoding utf-8
 "  - HandleKeyPress - handle a keypress while the popup is visible, intercepts
 "    things to handle interractivity
 "
-"  - PopupClosed - callback when the popup is closed. This openes the result in
-"    the original window.
+"  - Close - close the finder, and if a result was selected, open it in the
+"    original window. If we're in Insert mode (in the prompt buffer), we leave
+"    it first and only then tear down the prompt and popup and jump (see
+"    Close for why). Every way of closing the finder goes through here,
+"    including the popup being closed by Vim (PopupClosed).
 "
 " The other functions are utility for the most part and handle things like
 " TextChangedI event, starting/stopping drawing the spinner and such.
@@ -129,6 +132,11 @@ function! youcompleteme#finder#FindSymbol( scope ) abort
 
   call youcompleteme#symbol#InitSymbolProperties()
 
+  " In case a previous finder never finished closing (see s:Close)
+  augroup YCMFinderClose
+    autocmd!
+  augroup END
+
   let s:find_symbol_status = {
         \ 'selected': -1,
         \ 'query': '',
@@ -145,6 +153,9 @@ function! youcompleteme#finder#FindSymbol( scope ) abort
         \ 'cursorline_match': v:none,
         \ 'spinner': 0,
         \ 'spinner_timer': -1,
+        \ 'closing': v:false,
+        \ 'close_result': -1,
+        \ 'popup_closed': v:false,
         \ }
 
   let opts = {
@@ -223,11 +234,7 @@ endfunction
 
 
 function! s:Cancel() abort
-  if s:find_symbol_status.id < 0
-    return
-  endif
-
-  call popup_close( s:find_symbol_status.id, -1 )
+  call s:Close( -1 )
 endfunction
 " }}}
 
@@ -283,11 +290,11 @@ function! s:HandleKeyPress( id, key ) abort
     let redraw = 1
     let handled = 1
   elseif a:key ==# "\<C-c>"
-    call popup_close( a:id, -1 )
+    call s:Close( -1 )
     let handled = 1
   elseif a:key ==# "\<CR>"
     if s:find_symbol_status.selected >= 0
-      call popup_close( a:id, s:find_symbol_status.selected )
+      call s:Close( s:find_symbol_status.selected )
       let handled = 1
     endif
   elseif a:key ==# "\<Home>" || a:key ==# "\<kHome>"
@@ -316,53 +323,109 @@ function! s:HandleKeyPress( id, key ) abort
 endfunction
 
 
-" Handle the popup closing: jump to the selected item
-function! s:PopupClosed( id, selected ) abort
-  stopinsert
-  call win_gotoid( s:find_symbol_status.prompt_winid )
-  silent bwipe!
+" Close the finder, and jump to result (an index into results) if it's >= 0.
+"
+" We're usually in Insert mode in the prompt buffer, and called from the popup
+" filter. :stopinsert only takes effect once we've returned to Vim's Insert
+" mode loop, and leaving Insert mode then moves the cursor one column left (as
+" <Esc> does, since Vim 9.1.1295), wherever the cursor is at that point. So
+" we leave Insert mode first and only then tear down and jump, from
+" ModeChanged, which is triggered after the cursor has been moved.
+function! s:Close( result ) abort
+  if empty( s:find_symbol_status ) ||
+        \ s:find_symbol_status.id < 0 ||
+        \ s:find_symbol_status.closing
+    return
+  endif
+
+  let s:find_symbol_status.closing = v:true
+  let s:find_symbol_status.close_result = a:result
+
+  if mode() =~# '^i'
+    augroup YCMFinderClose
+      autocmd!
+      autocmd ModeChanged i*:* ++once call s:TearDown()
+    augroup END
+    stopinsert
+  else
+    call s:TearDown()
+  endif
+endfunction
+
+
+" The popup was closed, possibly by us (TearDown), or possibly by Vim, e.g.
+" with the close button
+function! s:PopupClosed( id, result ) abort
+  let s:find_symbol_status.popup_closed = v:true
+  call s:Close( a:result )
+endfunction
+
+
+function! s:TearDown() abort
+  augroup YCMFinderClose
+    autocmd!
+  augroup END
+
+  " Don't let wiping the prompt buffer (WinLeave) cancel us again
+  augroup YCMPromptFindSymbol
+    autocmd!
+  augroup END
+
+  if !s:find_symbol_status.popup_closed
+    let s:find_symbol_status.popup_closed = v:true
+    call popup_close( s:find_symbol_status.id )
+  endif
+
+  if bufexists( s:find_symbol_status.prompt_bufnr )
+    silent execute 'bwipe!' s:find_symbol_status.prompt_bufnr
+  endif
 
   " Return to original window
   call win_gotoid( s:find_symbol_status.winid )
 
-  if a:selected >= 0
-    let selected = s:find_symbol_status.results[ a:selected ]
-
-    py3 vimsupport.JumpToLocation(
-          \ filename = vimsupport.ToUnicode( vim.eval( 'selected.filepath' ) ),
-          \ line = int( vim.eval( 'selected.line_num' ) ),
-          \ column = int( vim.eval( 'selected.column_num' ) ),
-          \ modifiers = '',
-          \ command = 'same-buffer'
-          \ )
-
-    if len( s:find_symbol_status.results ) > 1
-      " Also, populate the quickfix list
-      py3 vimsupport.SetQuickFixList(
-            \ [ vimsupport.BuildQfListItem( x ) for x in
-            \ vim.eval( 's:find_symbol_status.results' ) ] )
-
-
-      " Emulate :echo, to avoid a redraw getting rid of the message.
-      let txt = 'Added ' . len( getqflist() ) . ' entries to quickfix list.'
-      call popup_notification(
-            \ txt,
-            \ {
-              \  'line':      1,
-              \  'col':       &columns - len( txt ),
-              \  'padding':   [ 0, 0, 0, 0 ],
-              \  'border':    [ 0, 0, 0, 0 ],
-              \  'highlight': 'PMenu'
-            \ } )
-
-      " But don't open it, as this could take up valuable actual screen space
-      " py3 vimsupport.OpenQuickFixList()
-    endif
-  endif
-
-
   call s:EndRequest()
   let s:find_symbol_status.id = -1
+
+  if s:find_symbol_status.close_result >= 0
+    call s:JumpToResult(
+          \ s:find_symbol_status.results[ s:find_symbol_status.close_result ],
+          \ s:find_symbol_status.results )
+  endif
+endfunction
+
+
+function! s:JumpToResult( selected, results ) abort
+  let selected = a:selected
+  py3 vimsupport.JumpToLocation(
+        \ filename = vimsupport.ToUnicode( vim.eval( 'selected.filepath' ) ),
+        \ line = int( vim.eval( 'selected.line_num' ) ),
+        \ column = int( vim.eval( 'selected.column_num' ) ),
+        \ modifiers = '',
+        \ command = 'same-buffer'
+        \ )
+
+  if len( a:results ) > 1
+    " Also, populate the quickfix list
+    py3 vimsupport.SetQuickFixList(
+          \ [ vimsupport.BuildQfListItem( x ) for x in
+          \ vim.eval( 'a:results' ) ] )
+
+
+    " Emulate :echo, to avoid a redraw getting rid of the message.
+    let txt = 'Added ' . len( getqflist() ) . ' entries to quickfix list.'
+    call popup_notification(
+          \ txt,
+          \ {
+            \  'line':      1,
+            \  'col':       &columns - len( txt ),
+            \  'padding':   [ 0, 0, 0, 0 ],
+            \  'border':    [ 0, 0, 0, 0 ],
+            \  'highlight': 'PMenu'
+          \ } )
+
+    " But don't open it, as this could take up valuable actual screen space
+    " py3 vimsupport.OpenQuickFixList()
+  endif
 endfunction
 
 "}}}

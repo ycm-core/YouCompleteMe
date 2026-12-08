@@ -216,6 +216,40 @@ function! Test_EmptySearch()
     call FeedAndCheckAgain( "\<C-u>xtiat", funcref( 'TestUpDownSelect' ) )
   endfunction
 
+  " Each key, and the result we expect it to select afterwards. There are only 2
+  " results, so this also checks wrapping.
+  "
+  " FIXME: Doing all these tests with only 2 entries means that it's not
+  " really checking the behaviour completely accurately, we should at least
+  " use 3, but that would require crafting a new test file, which is nonzero
+  " effort. Well, it's probably as much effort as writing this comment...
+  let names = [ 'x_this_is_a_thing', 'x_that_is_a_thing' ]
+  let steps = [
+        \ [ "\<C-j>",     1 ],
+        \ [ "\<Down>",    0 ],
+        \ [ "\<Tab>",     1 ],
+        \ [ "\<C-n>",     0 ],
+        \ [ "\<C-k>",     1 ],
+        \ [ "\<Up>",      0 ],
+        \ [ "\<S-Tab>",   1 ],
+        \ [ "\<C-p>",     0 ],
+        \ [ "\<Tab>",     1 ],
+        \ [ "\<Home>",    0 ],
+        \ [ "\<End>",     1 ],
+        \ [ "\<End>",     1 ],
+        \ [ "\<PageUp>",  0 ],
+        \ [ "\<PageDown>", 1 ],
+        \ ]
+  let step = 0
+
+  function! CheckSelected( expected, msg ) closure
+    let state = youcompleteme#finder#GetState()
+    call assert_equal( a:expected, state.selected, a:msg )
+    call assert_equal( names[ a:expected ],
+          \ state.results[ state.selected ].extra_data.name,
+          \ a:msg )
+  endfunction
+
   let popup_id = -1
   function TestUpDownSelect( ... ) closure
     let popup_id = youcompleteme#finder#GetState().id
@@ -226,103 +260,23 @@ function! Test_EmptySearch()
           \ 10000 )
     call WaitForAssert( { -> assert_equal( 2, line( '$', popup_id ) ) } )
 
-    " FIXME: Doing all these tests with only 2 entries means that it's not
-    " really checking the behaviour completely accurately, we should at least
-    " use 3, but that would require crafting a new test file, which is nonzero
-    " effort. Well, it's probably as much effort as writing this comment...
+    call CheckSelected( 0, 'initially' )
 
-    " Check down movement
-    call assert_equal( 0, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_this_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
+    " Feed the keys as typed input (not with feedkeys(..., 'x'), which would
+    " end Insert mode in the prompt buffer, which a user can't do)
+    call FeedAndCheckAgain( steps[ step ][ 0 ], funcref( 'CheckStep' ) )
+  endfunction
 
-    call feedkeys( "\<C-j>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
+  function CheckStep( ... ) closure
+    let [ key, expected ] = steps[ step ]
+    call CheckSelected( expected, 'after ' . keytrans( key ) )
 
-    call feedkeys( "\<Down>", 'xt' )
-    call assert_equal( 0, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_this_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<Tab>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<C-n>", 'xt' )
-    call assert_equal( 0, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_this_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    " Check up movement and wrapping
-    call feedkeys( "\<C-k>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<Up>", 'xt' )
-    call assert_equal( 0, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_this_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<S-Tab>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<C-p>", 'xt' )
-    call assert_equal( 0, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_this_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<Tab>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<Home>", 'xt' )
-    call assert_equal( 0, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_this_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<End>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<End>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<PageUp>", 'xt' )
-    call assert_equal( 0, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_this_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<PageDown>", 'xt' )
-    call assert_equal( 1, youcompleteme#finder#GetState().selected )
-    call assert_equal( 'x_that_is_a_thing',
-          \ youcompleteme#finder#GetState().results[
-          \   youcompleteme#finder#GetState().selected ].extra_data.name )
-
-    call feedkeys( "\<CR>" )
+    let step += 1
+    if step < len( steps )
+      call FeedAndCheckAgain( steps[ step ][ 0 ], funcref( 'CheckStep' ) )
+    else
+      call feedkeys( "\<CR>" )
+    endif
   endfunction
 
   " <Leader> is \ - this calls <Plug>(YCMFindSymbolInWorkspace)
@@ -353,6 +307,8 @@ function! Test_EmptySearch()
   delfunct SelectNothing
   delfunct ChangeSearch
   delfunct TestUpDownSelect
+  delfunct CheckStep
+  delfunct CheckSelected
   silent %bwipe!
 endfunction
 
