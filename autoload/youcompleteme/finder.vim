@@ -240,6 +240,19 @@ endfunction
 
 " Popup and keyboard events {{{
 
+" Returns the index of the result under the mouse in popup |id|, or -1 if the
+" mouse isn't over one (e.g. it's on the border, or there are no results)
+function! s:ResultUnderMouse( id ) abort
+  let mousepos = getmousepos()
+  if mousepos.winid != a:id ||
+        \ mousepos.line <= 0 ||
+        \ mousepos.line > len( s:find_symbol_status.results )
+    return -1
+  endif
+  return mousepos.line - 1
+endfunction
+
+
 function! s:HandleKeyPress( id, key ) abort
   let redraw = 0
   let handled = 0
@@ -305,6 +318,18 @@ function! s:HandleKeyPress( id, key ) abort
     let s:find_symbol_status.selected = len( s:find_symbol_status.results ) - 1
     let redraw = 1
     let handled = 1
+  elseif a:key ==# "\<LeftMouse>" || a:key ==# "\<2-LeftMouse>"
+    " Click selects a result, double-click jumps to it
+    let clicked = s:ResultUnderMouse( a:id )
+    if clicked >= 0
+      let s:find_symbol_status.selected = clicked
+      if a:key ==# "\<2-LeftMouse>"
+        call s:Close( clicked )
+      else
+        let redraw = 1
+      endif
+      let handled = 1
+    endif
   elseif a:key ==# "\<C-f>"
     " TOggle filetypes?
     let s:find_symbol_status.all_filetypes = !s:find_symbol_status.all_filetypes
