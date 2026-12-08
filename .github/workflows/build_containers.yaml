@@ -1,0 +1,71 @@
+name: "Build CI containers"
+
+# Builds the images that the Vim tests run in (test/docker/ci) and the image
+# for manual testing (test/docker/manual), for x86_64 and aarch64, and pushes
+# them to Docker Hub.
+#
+# Pull requests that change the images only build them, to check they still
+# build: they can't push, and the tests use the pushed images.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'test/docker/**'
+      - '.github/workflows/build_containers.yaml'
+  pull_request:
+    paths:
+      - 'test/docker/**'
+      - '.github/workflows/build_containers.yaml'
+  workflow_dispatch:
+    inputs:
+      CI_TAG:
+        description: "Tag for the CI image. The tests use 'test'."
+        required: true
+        default: 'test'
+      MANUAL_TAG:
+        description: "Tag for the manual testing image."
+        required: true
+        default: 'manual'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The scripts name the images after the machine (uname -m), so build
+        # each one natively
+        runs-on: [ 'ubuntu-24.04', 'ubuntu-24.04-arm' ]
+    runs-on: ${{ matrix.runs-on }}
+    name: "Build images (${{ matrix.runs-on }})"
+    env:
+      YCM_CI_TAG: ${{ inputs.CI_TAG || 'test' }}
+      YCM_MANUAL_TAG: ${{ inputs.MANUAL_TAG || 'manual' }}
+      PUSH: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        if: env.PUSH == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: 'Build CI image'
+        working-directory: test/docker/ci
+        run: ./rebuild
+      # The manual image is based on the CI image we just built
+      - name: 'Build manual testing image'
+        working-directory: test/docker/manual
+        run: ./rebuild
+      - name: 'Push CI image'
+        if: env.PUSH == 'true'
+        working-directory: test/docker/ci
+        run: ./push
+      - name: 'Push manual testing image'
+        if: env.PUSH == 'true'
+        working-directory: test/docker/manual
+        run: ./push
