@@ -1,4 +1,4 @@
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LC_ALL C.UTF-8
@@ -15,7 +15,7 @@ RUN apt-get update && \
                      tzdata \
                      language-pack-en \
                      sudo \
-                     libncurses5-dev libncursesw5-dev \
+                     libncurses-dev \
                      git \
                      build-essential \
                      cmake \
