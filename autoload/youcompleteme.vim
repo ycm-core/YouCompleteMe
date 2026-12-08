@@ -1447,12 +1447,12 @@ function! youcompleteme#GetCommandResponse( ... ) abort
 endfunction
 
 
-function! s:GetCommandResponseAsyncImpl( callback, origin, ... ) abort
+function! s:GetCommandResponseAsyncImpl( callback, origin, resp_type, ... ) abort
   let request_id = py3eval(
         \ 'ycm_state.SendCommandRequestAsync( vim.eval( "a:000" ) )' )
 
   let s:pollers.command.requests[ request_id ] = {
-        \ 'response_func': 'StringResponse',
+        \ 'response_func': a:resp_type,
         \ 'origin': a:origin,
         \ 'callback': a:callback
         \ }
@@ -1474,7 +1474,8 @@ function! youcompleteme#GetCommandResponseAsync( callback, ... ) abort
     return
   endif
 
-  call s:GetCommandResponseAsyncImpl( callback, 'extern', a:000 )
+  call call('s:GetCommandResponseAsyncImpl',
+           \ [ a:callback, 'extern', 'StringResponse' ] + a:000 )
 endfunction
 
 
@@ -1489,18 +1490,8 @@ function! youcompleteme#GetRawCommandResponseAsync( callback, ... ) abort
     return
   endif
 
-  let request_id = py3eval(
-        \ 'ycm_state.SendCommandRequestAsync( vim.eval( "a:000" ) )' )
-
-  let s:pollers.command.requests[ request_id ] = {
-        \ 'response_func': 'Response',
-        \ 'origin': 'extern_raw',
-        \ 'callback': a:callback
-        \ }
-  if s:pollers.command.id == -1
-    let s:pollers.command.id = timer_start( s:pollers.command.wait_milliseconds,
-                                          \ function( 's:PollCommands' ) )
-  endif
+  call call( 's:GetCommandResponseAsyncImpl',
+           \ [ a:callback, 'extern_raw', 'Response' ] + a:000 )
 endfunction
 
 
@@ -1638,6 +1629,7 @@ if exists( '*popup_atcursor' )
       call s:GetCommandResponseAsyncImpl(
             \ function( 's:ShowHoverResult' ),
             \ 'autohover',
+            \ 'Response',
             \ b:ycm_hover.command )
     endif
   endfunction
@@ -1650,12 +1642,35 @@ if exists( '*popup_atcursor' )
       return
     endif
 
+    " The raw response: usually a dict with 'detailed_info' or 'message', and
+    " optionally the 'filetype' of that text (e.g. markdown), which overrides
+    " the syntax from b:ycm_hover
+    let l:syntax = b:ycm_hover.syntax
+    if type( a:response ) == v:t_dict
+      if has_key( a:response, 'detailed_info' )
+        let response = a:response.detailed_info
+      elseif has_key( a:response, 'message' )
+        let response = a:response.message
+      else
+        " e.g. a FixIt or GoTo response: nothing to show
+        return
+      endif
+
+      if has_key( a:response, 'filetype' )
+        let l:syntax = a:response.filetype
+      endif
+    elseif type( a:response ) == v:t_string
+      let response = a:response
+    else
+      let response = string( a:response )
+    endif
+
     " Try to position the popup at the cursor, but avoid wrapping. If the
     " longest line is > screen width (&columns), then we just have to wrap, and
     " place the popup at the leftmost column.
     "
     " Find the longest line (FIXME: probably doesn't work well for multi-byte)
-    let lines = split( a:response, "\n" )
+    let lines = split( response, "\n" )
     let len = max( map( copy( lines ), "len( v:val )" ) )
 
     let wrap = 0
@@ -1677,6 +1692,7 @@ if exists( '*popup_atcursor' )
           \ 'maxwidth': &columns,
           \ 'close': 'click',
           \ 'fixed': 0,
+          \ 'scrollbar': 1,
           \ }
 
     if has_key( b:ycm_hover, 'popup_params' )
@@ -1685,9 +1701,10 @@ if exists( '*popup_atcursor' )
     endif
 
     let s:cursorhold_popup = popup_atcursor( lines, popup_params )
+
     call setbufvar( winbufnr( s:cursorhold_popup ),
                             \ '&syntax',
-                            \ b:ycm_hover.syntax )
+                            \ l:syntax )
   endfunction
 
 

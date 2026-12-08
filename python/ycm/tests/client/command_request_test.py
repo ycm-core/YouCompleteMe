@@ -19,7 +19,7 @@ from ycm.tests.test_utils import ExtendedMock, MockVimModule
 MockVimModule()
 
 import json
-from hamcrest import assert_that
+from hamcrest import assert_that, equal_to
 from unittest import TestCase
 from unittest.mock import patch, call
 from ycm.client.command_request import CommandRequest
@@ -278,20 +278,26 @@ class Response_Detection_Test( TestCase ):
     # Ensures we correctly detect and handle detailed_info responses which are
     # used to display information in the preview window
 
-    def DetailedInfoTest( command, info ):
+    def DetailedInfoTest( command, info, filetype ):
       with patch( 'ycm.vimsupport.WriteToPreviewWindow' ) as write_to_preview:
         request = CommandRequest( [ command ] )
         request._response = { 'detailed_info': info }
+        if filetype:
+          request._response[ 'filetype' ] = filetype
         request.RunPostCommandActionsIfNeeded( 'topleft' )
-        write_to_preview.assert_called_with( info, 'topleft' )
+        write_to_preview.assert_called_with( info,
+                                             'topleft',
+                                             syntax = filetype )
 
-    for command, info in [
-      [ '___________', 'This is a message' ],
-      [ '',            'this is also a message' ],
-      [ 'GetDoc',      'std::string\netc\netc' ],
+    for command, info, filetype in [
+      [ '___________', 'This is a message',      None ],
+      [ '',            'this is also a message', None ],
+      [ 'GetDoc',      'std::string\netc\netc',  None ],
+      # The server can say what the detailed info is, e.g. markdown
+      [ 'GetDoc',      '# Heading\n\n`code`',    'markdown' ],
     ]:
-      with self.subTest( command = command, info = info ):
-        DetailedInfoTest( command, info )
+      with self.subTest( command = command, info = info, filetype = filetype ):
+        DetailedInfoTest( command, info, filetype )
 
 
   def test_GoTo_Single( self ):
@@ -306,3 +312,25 @@ class Response_Detection_Test( TestCase ):
     ]:
       with self.subTest( test = test, command = command, response = response ):
         test( command, response )
+
+
+class StringResponse_Test( TestCase ):
+  def test_StringResponse( self ):
+    for response, expected in [
+      ( None,                                       '' ),
+      ( True,                                       'True' ),
+      ( 10,                                         '10' ),
+      ( 'a string',                                 'a string' ),
+      ( { 'message': 'a message' },                 'a message' ),
+      ( { 'detailed_info': 'info' },                'info' ),
+      ( { 'detailed_info': 'info',
+          'filetype': 'markdown' },                 'info' ),
+      ( { 'fixits': [] },                           '' ),
+      ( BASIC_GOTO,                                 '' ),
+      # A list (e.g. of GoTo locations) is returned in its string form
+      ( [ 'a', 'b' ],                               "['a', 'b']" ),
+    ]:
+      with self.subTest( response = response ):
+        request = CommandRequest( [ 'Command' ] )
+        request._response = response
+        assert_that( request.StringResponse(), equal_to( expected ) )
