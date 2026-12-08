@@ -286,10 +286,25 @@ class DiagnosticInterface:
           self._line_to_diags[ line_number ].append( diag )
 
     for diags in self._line_to_diags.values():
-      # We also want errors to be listed before warnings so that errors aren't
-      # hidden by the warnings; Vim won't place a sign over an existing one.
-      diags.sort( key = lambda diag: ( diag[ 'kind' ],
-                                       diag[ 'location' ][ 'column_num' ] ) )
+      # We also want errors to be listed before warnings (and warnings before
+      # information and hints) so that they aren't hidden by less severe ones;
+      # Vim won't place a sign over an existing one.
+      diags.sort( key = _DiagnosticSortKey )
+
+
+# Most severe first. Any other kind sorts after these.
+DIAGNOSTIC_KIND_ORDER = {
+  'ERROR': 0,
+  'WARNING': 1,
+  'INFORMATION': 2,
+  'HINT': 3,
+}
+
+
+def _DiagnosticSortKey( diag ):
+  return ( DIAGNOSTIC_KIND_ORDER.get( diag[ 'kind' ],
+                                      len( DIAGNOSTIC_KIND_ORDER ) ),
+           diag[ 'location' ][ 'column_num' ] )
 
 
 _DiagnosticIsError = CompileLevel( 'error' )
