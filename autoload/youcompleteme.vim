@@ -1388,6 +1388,8 @@ function! s:SetUpCommands()
         \                                      <line2>,
         \                                      <f-args>)
   command! YcmDiags call s:ShowDiagnostics()
+  command! -nargs=? -complete=customlist,s:ClearDiagsComplete YcmClearDiags
+        \ call s:ClearDiagnostics( <f-args> )
   command! -nargs=? YcmShowDetailedDiagnostic
         \ call s:ShowDetailedDiagnostic( <f-args> )
   command! YcmForceCompileAndDiagnostics call s:ForceCompileAndDiagnostics()
@@ -1573,6 +1575,26 @@ endfunction
 
 function! s:ShowDiagnostics()
   py3 ycm_state.ShowDiagnostics()
+endfunction
+
+
+" Hide the diagnostics (signs, highlights, virtual text, etc.) in the current
+" buffer, or in all buffers with 'all', until they're next updated
+function! s:ClearDiagnostics( ... ) abort
+  if a:0 > 0 && a:1 !=# 'all'
+    echohl ErrorMsg
+    echomsg 'YcmClearDiags: the only argument allowed is "all"'
+    echohl None
+    return
+  endif
+  let all_buffers = a:0 > 0
+  py3 ycm_state.ClearDiagnosticsUI(
+        \ all_buffers = bool( int( vim.eval( 'all_buffers' ) ) ) )
+endfunction
+
+
+function! s:ClearDiagsComplete( arglead, cmdline, cursorpos ) abort
+  return filter( [ 'all' ], 'v:val =~# "^" . a:arglead' )
 endfunction
 
 

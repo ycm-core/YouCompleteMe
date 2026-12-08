@@ -46,6 +46,7 @@ DEFAULT_CLIENT_OPTIONS = {
   'g:ycm_enable_diagnostic_signs': 1,
   'g:ycm_enable_diagnostic_highlighting': 0,
   'g:ycm_echo_current_diagnostic': 1,
+  'g:ycm_echo_all_diagnostics': 0,
   'g:ycm_filter_diagnostics': {},
   'g:ycm_always_populate_location_list': 0,
   'g:ycm_open_loclist_on_ycm_diags': 1,
