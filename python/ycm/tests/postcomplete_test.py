@@ -22,14 +22,12 @@ MockVimModule()
 
 import contextlib
 import json
-from hamcrest import assert_that, contains_exactly, empty, equal_to, none
+from hamcrest import assert_that, equal_to, none
 from unittest import TestCase
-from unittest.mock import MagicMock, DEFAULT, patch
+from unittest.mock import MagicMock, DEFAULT, call, patch
 
-from ycm import vimsupport
 from ycmd.utils import ToBytes
 from ycm.client.completion_request import ( CompletionRequest,
-                                            _FilterToMatchingCompletions,
                                             _GetRequiredNamespaceImport )
 from ycm.client.omni_completion_request import OmniCompletionRequest
 
@@ -111,48 +109,51 @@ def BuildCompletionFixIt( fixits,
                           } )
 
 
-@contextlib.contextmanager
-def _SetupForCsharpCompletionDone( completions ):
-  with patch( 'ycm.vimsupport.InsertNamespace' ):
-    with _SetUpCompleteDone( completions ) as request:
-      yield request
+def CompletedItemWithUserData( user_data ):
+  return GetVariableValue_CompleteItemIs( 'Test', user_data = user_data )
+
+
+def CompletedItemWithExtraData( extra_data ):
+  return CompletedItemWithUserData( json.dumps( extra_data ) )
 
 
 @contextlib.contextmanager
-def _SetUpCompleteDone( completions ):
+def _SetUpCompleteDone():
   with patch( 'ycm.vimsupport.TextBeforeCursor', return_value = '   Test' ):
     request = CompletionRequest( None )
     request.Done = MagicMock( return_value = True )
-    request._RawResponse = MagicMock( return_value = {
-      'completions': completions
-    } )
     yield request
 
 
 class PostcompleteTest( TestCase ):
   @patch( 'ycm.vimsupport.CurrentFiletypes', return_value = [ 'ycmtest' ] )
+  @patch( 'ycm.vimsupport.GetVariableValue',
+          CompletedItemWithExtraData( { 'fixits': [] } ) )
   def test_OnCompleteDone_DefaultFixIt( self, *args ):
-    request = CompletionRequest( None )
-    request.Done = MagicMock( return_value = True )
-    request._OnCompleteDone_Csharp = MagicMock()
-    request._OnCompleteDone_FixIt = MagicMock()
-    request.OnCompleteDone()
-    request._OnCompleteDone_Csharp.assert_not_called()
-    request._OnCompleteDone_FixIt.assert_called_once_with()
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_Csharp = MagicMock()
+      request._OnCompleteDone_FixIt = MagicMock()
+      request.OnCompleteDone()
+      request._OnCompleteDone_Csharp.assert_not_called()
+      request._OnCompleteDone_FixIt.assert_called_once_with( { 'fixits': [] } )
 
 
   @patch( 'ycm.vimsupport.CurrentFiletypes', return_value = [ 'cs' ] )
+  @patch( 'ycm.vimsupport.GetVariableValue',
+          CompletedItemWithExtraData( { 'required_namespace_import': 'NS' } ) )
   def test_OnCompleteDone_CsharpFixIt( self, *args ):
-    request = CompletionRequest( None )
-    request.Done = MagicMock( return_value = True )
-    request._OnCompleteDone_Csharp = MagicMock()
-    request._OnCompleteDone_FixIt = MagicMock()
-    request.OnCompleteDone()
-    request._OnCompleteDone_Csharp.assert_called_once_with()
-    request._OnCompleteDone_FixIt.assert_not_called()
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_Csharp = MagicMock()
+      request._OnCompleteDone_FixIt = MagicMock()
+      request.OnCompleteDone()
+      request._OnCompleteDone_Csharp.assert_called_once_with(
+        { 'required_namespace_import': 'NS' } )
+      request._OnCompleteDone_FixIt.assert_not_called()
 
 
   @patch( 'ycm.vimsupport.CurrentFiletypes', return_value = [ 'ycmtest' ] )
+  @patch( 'ycm.vimsupport.GetVariableValue',
+          CompletedItemWithExtraData( { 'fixits': [] } ) )
   def test_OnCompleteDone_NoFixItIfNotDone( self, *args ):
     request = CompletionRequest( None )
     request.Done = MagicMock( return_value = False )
@@ -164,6 +165,8 @@ class PostcompleteTest( TestCase ):
 
 
   @patch( 'ycm.vimsupport.CurrentFiletypes', return_value = [ 'ycmtest' ] )
+  @patch( 'ycm.vimsupport.GetVariableValue',
+          CompletedItemWithExtraData( { 'fixits': [] } ) )
   def test_OnCompleteDone_NoFixItForOmnifunc( self, *args ):
     request = OmniCompletionRequest( 'omnifunc', None )
     request.Done = MagicMock( return_value = True )
@@ -174,38 +177,16 @@ class PostcompleteTest( TestCase ):
     request._OnCompleteDone_FixIt.assert_not_called()
 
 
-  def test_FilterToCompletedCompletions_MatchIsReturned( self ):
-    completions = [ BuildCompletion( insertion_text = 'Test' ) ]
-    result = _FilterToMatchingCompletions( CompleteItemIs( 'Test' ),
-                                           completions )
-    assert_that( list( result ), contains_exactly( {} ) )
-
-
-  def test_FilterToCompletedCompletions_ShortTextDoesntRaise( self ):
-    completions = [ BuildCompletion( insertion_text = 'AAA' ) ]
-    result = _FilterToMatchingCompletions( CompleteItemIs( 'A' ), completions )
-    assert_that( list( result ), empty() )
-
-
-  def test_FilterToCompletedCompletions_ExactMatchIsReturned( self ):
-    completions = [ BuildCompletion( insertion_text = 'Test' ) ]
-    result = _FilterToMatchingCompletions( CompleteItemIs( 'Test' ),
-                                           completions )
-    assert_that( list( result ), contains_exactly( {} ) )
-
-
-  def test_FilterToCompletedCompletions_NonMatchIsntReturned( self ):
-    completions = [ BuildCompletion( insertion_text = 'A' ) ]
-    result = _FilterToMatchingCompletions( CompleteItemIs( '   Quote' ),
-                                           completions )
-    assert_that( list( result ), empty() )
-
-
-  def test_FilterToCompletedCompletions_Unicode( self ):
-    completions = [ BuildCompletion( insertion_text = '†es†' ) ]
-    result = _FilterToMatchingCompletions( CompleteItemIs( '†es†' ),
-                                           completions )
-    assert_that( list( result ), contains_exactly( {} ) )
+  @patch( 'ycm.vimsupport.CurrentFiletypes', return_value = [ 'ycmtest' ] )
+  @patch( 'ycm.vimsupport.GetVariableValue',
+          GetVariableValue_CompleteItemIs( 'Test' ) )
+  def test_OnCompleteDone_NotOurCompletion( self, *args ):
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_Csharp = MagicMock()
+      request._OnCompleteDone_FixIt = MagicMock()
+      request.OnCompleteDone()
+      request._OnCompleteDone_Csharp.assert_not_called()
+      request._OnCompleteDone_FixIt.assert_not_called()
 
 
   def test_GetRequiredNamespaceImport_ReturnNoneForNoExtraData( self ):
@@ -219,229 +200,88 @@ class PostcompleteTest( TestCase ):
                  equal_to( namespace ) )
 
 
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Te' ) )
-  def test_GetExtraDataUserMayHaveCompleted_ReturnEmptyIfPendingMatches(
-      *args ):
-    completions = [ BuildCompletionNamespace( None ) ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      assert_that( request._GetExtraDataUserMayHaveCompleted(), empty() )
+  def test_GetCompletionExtraData_FromUserData( self ):
+    extra_data = { 'required_namespace_import': 'namespace2' }
+    with patch( 'ycm.vimsupport.GetVariableValue',
+                CompletedItemWithExtraData( extra_data ) ):
+      with _SetUpCompleteDone() as request:
+        assert_that( request._GetCompletionExtraData(), equal_to( extra_data ) )
 
 
-  def test_GetExtraDataUserMayHaveCompleted_ReturnMatchIfExactMatches(
-      self, *args ):
-    info = [ 'NS', 'Test', 'Abbr', 'Menu', 'Info', 'Kind' ]
-    completions = [ BuildCompletionNamespace( *info ) ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      with patch( 'ycm.vimsupport.GetVariableValue',
-                  GetVariableValue_CompleteItemIs( *info[ 1: ] ) ):
-        assert_that( request._GetExtraDataUserMayHaveCompleted(),
-                     contains_exactly( completions[ 0 ][ 'extra_data' ] ) )
+  def test_GetCompletionExtraData_NotOurs( self ):
+    for completed_item, user_data in [
+      # Completion menu closed with no selection
+      ( {}, None ),
+      # Not one of ours, e.g. Ctrl-X Ctrl-L
+      ( None, None ),
+      ( None, '' ),
+      # Another plugin's user_data
+      ( None, 'not json' ),
+      ( None, json.dumps( 'a string' ) ),
+      ( None, json.dumps( [ 1, 2 ] ) ),
+      ( None, { 'a': 'dict' } ),
+    ]:
+      with self.subTest( completed_item = completed_item,
+                         user_data = user_data ):
+        if completed_item is None:
+          completed_item = CompleteItemIs( 'Test' )
+          if user_data is not None:
+            completed_item[ 'user_data' ] = user_data
+        with patch( 'ycm.vimsupport.GetVariableValue',
+                    return_value = completed_item ):
+          with _SetUpCompleteDone() as request:
+            assert_that( request._GetCompletionExtraData(), none() )
 
 
-  def test_GetExtraDataUserMayHaveCompleted_ReturnMatchIfExactMatchesEvenIfPartial( self ): # noqa
-    info = [ 'NS', 'Test', 'Abbr', 'Menu', 'Info', 'Kind' ]
-    completions = [ BuildCompletionNamespace( *info ),
-                    BuildCompletion( insertion_text = 'TestTest' ) ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      with patch( 'ycm.vimsupport.GetVariableValue',
-                  GetVariableValue_CompleteItemIs( *info[ 1: ] ) ):
-        assert_that( request._GetExtraDataUserMayHaveCompleted(),
-                     contains_exactly( completions[ 0 ][ 'extra_data' ] ) )
+  @patch( 'ycm.vimsupport.InsertNamespace' )
+  def test_PostCompleteCsharp_NoNamespaceDoesntInsertNamespace(
+      self, insert_namespace ):
+    for extra_data in [ {}, BuildCompletionNamespace( None )[ 'extra_data' ] ]:
+      with self.subTest( extra_data = extra_data ):
+        with _SetUpCompleteDone() as request:
+          request._OnCompleteDone_Csharp( extra_data )
+          insert_namespace.assert_not_called()
 
 
-  def test_GetExtraDataUserMayHaveCompleted_DontReturnMatchIfNoExactMatchesAndPartial( self ): # noqa
-    info = [ 'NS', 'Test', 'Abbr', 'Menu', 'Info', 'Kind' ]
-    completions = [ BuildCompletion( insertion_text = info[ 0 ] ),
-                    BuildCompletion( insertion_text = 'TestTest' ) ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      with patch( 'ycm.vimsupport.GetVariableValue',
-                  GetVariableValue_CompleteItemIs( *info[ 1: ] ) ):
-        assert_that( request._GetExtraDataUserMayHaveCompleted(), empty() )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
-  def test_GetExtraDataUserMayHaveCompleted_ReturnMatchIfMatches( self, *args ):
-    completions = [ BuildCompletionNamespace( None ) ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      assert_that( request._GetExtraDataUserMayHaveCompleted(),
-                   contains_exactly( completions[ 0 ][ 'extra_data' ] ) )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs(
-            'Test',
-            user_data=json.dumps( {
-              'required_namespace_import': 'namespace1' } ) ) )
-  def test_GetExtraDataUserMayHaveCompleted_UseUserData0( self, *args ):
-    # Identical completions but we specify the first one via user_data.
-    completions = [
-      BuildCompletionNamespace( 'namespace1' ),
-      BuildCompletionNamespace( 'namespace2' )
-    ]
-
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      assert_that(
-          request._GetExtraDataUserMayHaveCompleted(),
-          contains_exactly(
-            BuildCompletionNamespace( 'namespace1' )[ 'extra_data' ] ) )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs(
-            'Test',
-            user_data=json.dumps( {
-              'required_namespace_import': 'namespace2' } ) ) )
-  def test_GetExtraDataUserMayHaveCompleted_UseUserData1( self, *args ):
-    # Identical completions but we specify the second one via user_data.
-    completions = [
-      BuildCompletionNamespace( 'namespace1' ),
-      BuildCompletionNamespace( 'namespace2' )
-    ]
-
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      assert_that(
-          request._GetExtraDataUserMayHaveCompleted(),
-          contains_exactly(
-            BuildCompletionNamespace( 'namespace2' )[ 'extra_data' ] ) )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test', user_data='' ) )
-  def test_GetExtraDataUserMayHaveCompleted_EmptyUserData( self, *args ):
-    # Identical completions but none is selected.
-    completions = [
-      BuildCompletionNamespace( 'namespace1' ),
-      BuildCompletionNamespace( 'namespace2' )
-    ]
-
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      assert_that( request._GetExtraDataUserMayHaveCompleted(), empty() )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
-  def test_PostCompleteCsharp_EmptyDoesntInsertNamespace( self, *args ):
-    with _SetupForCsharpCompletionDone( [] ) as request:
-      request._OnCompleteDone_Csharp()
-      assert_that( not vimsupport.InsertNamespace.called )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
-  def test_PostCompleteCsharp_ExistingWithoutNamespaceDoesntInsertNamespace(
-      self, *args ):
-    completions = [ BuildCompletionNamespace( None ) ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      request._OnCompleteDone_Csharp()
-      assert_that( not vimsupport.InsertNamespace.called )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
-  def test_PostCompleteCsharp_ValueDoesInsertNamespace( self, *args ):
+  @patch( 'ycm.vimsupport.InsertNamespace' )
+  def test_PostCompleteCsharp_ValueDoesInsertNamespace( self,
+                                                        insert_namespace ):
     namespace = 'A_NAMESPACE'
-    completions = [ BuildCompletionNamespace( namespace ) ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      request._OnCompleteDone_Csharp()
-      vimsupport.InsertNamespace.assert_called_once_with( namespace )
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_Csharp(
+        BuildCompletionNamespace( namespace )[ 'extra_data' ] )
+      insert_namespace.assert_called_once_with( namespace )
 
 
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
-  @patch( 'ycm.vimsupport.PresentDialog', return_value = 1 )
-  def test_PostCompleteCsharp_InsertSecondNamespaceIfSelected( self, *args ):
-    namespace = 'A_NAMESPACE'
-    namespace2 = 'ANOTHER_NAMESPACE'
-    completions = [
-      BuildCompletionNamespace( namespace ),
-      BuildCompletionNamespace( namespace2 ),
-    ]
-    with _SetupForCsharpCompletionDone( completions ) as request:
-      request._OnCompleteDone_Csharp()
-      vimsupport.InsertNamespace.assert_called_once_with( namespace2 )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
   @patch( 'ycm.vimsupport.ReplaceChunks' )
-  def test_PostCompleteFixIt_ApplyFixIt_NoFixIts( self, replace_chunks, *args ):
-    completions = [
-      BuildCompletionFixIt( [] )
-    ]
-    with _SetUpCompleteDone( completions ) as request:
-      request._OnCompleteDone_FixIt()
+  def test_PostCompleteFixIt_ApplyFixIt_NoFixIts( self, replace_chunks ):
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_FixIt(
+        BuildCompletionFixIt( [] )[ 'extra_data' ] )
       replace_chunks.assert_not_called()
 
 
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
   @patch( 'ycm.vimsupport.ReplaceChunks' )
-  def test_PostCompleteFixIt_ApplyFixIt_EmptyFixIt(
-      self, replace_chunks, *args ):
-    completions = [
-      BuildCompletionFixIt( [ { 'chunks': [] } ] )
-    ]
-    with _SetUpCompleteDone( completions ) as request:
-      request._OnCompleteDone_FixIt()
+  def test_PostCompleteFixIt_ApplyFixIt_EmptyFixIt( self, replace_chunks ):
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_FixIt(
+        BuildCompletionFixIt( [ { 'chunks': [] } ] )[ 'extra_data' ] )
       replace_chunks.assert_called_once_with( [], silent = True )
 
 
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
   @patch( 'ycm.vimsupport.ReplaceChunks' )
-  def test_PostCompleteFixIt_ApplyFixIt_NoFixIt( self, replace_chunks, *args ):
-    completions = [
-      BuildCompletion()
-    ]
-    with _SetUpCompleteDone( completions ) as request:
-      request._OnCompleteDone_FixIt()
+  def test_PostCompleteFixIt_ApplyFixIt_NoFixIt( self, replace_chunks ):
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_FixIt( {} )
       replace_chunks.assert_not_called()
 
 
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs( 'Test' ) )
   @patch( 'ycm.vimsupport.ReplaceChunks' )
-  def test_PostCompleteFixIt_ApplyFixIt_PickFirst(
-      self, replace_chunks, *args ):
-    completions = [
-      BuildCompletionFixIt( [ { 'chunks': 'one' } ] ),
-      BuildCompletionFixIt( [ { 'chunks': 'two' } ] ),
-    ]
-    with _SetUpCompleteDone( completions ) as request:
-      request._OnCompleteDone_FixIt()
-      replace_chunks.assert_called_once_with( 'one', silent = True )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs(
-            'Test',
-            user_data=json.dumps( { 'fixits': [ { 'chunks': 'one' } ] } ) ) )
-  @patch( 'ycm.vimsupport.ReplaceChunks' )
-  def test_PostCompleteFixIt_ApplyFixIt_PickFirstUserData( self,
-                                                           replace_chunks,
-                                                           *args ):
-    completions = [
-      BuildCompletionFixIt( [ { 'chunks': 'one' } ] ),
-      BuildCompletionFixIt( [ { 'chunks': 'two' } ] ),
-    ]
-    with _SetUpCompleteDone( completions ) as request:
-      request._OnCompleteDone_FixIt()
-      replace_chunks.assert_called_once_with( 'one', silent = True )
-
-
-  @patch( 'ycm.vimsupport.GetVariableValue',
-          GetVariableValue_CompleteItemIs(
-            'Test',
-            user_data=json.dumps( { 'fixits': [ { 'chunks': 'two' } ] } ) ) )
-  @patch( 'ycm.vimsupport.ReplaceChunks' )
-  def test_PostCompleteFixIt_ApplyFixIt_PickSecond(
-      self, replace_chunks, *args ):
-    completions = [
-      BuildCompletionFixIt( [ { 'chunks': 'one' } ] ),
-      BuildCompletionFixIt( [ { 'chunks': 'two' } ] ),
-    ]
-    with _SetUpCompleteDone( completions ) as request:
-      request._OnCompleteDone_FixIt()
-      replace_chunks.assert_called_once_with( 'two', silent = True )
+  def test_PostCompleteFixIt_ApplyFixIt_All( self, replace_chunks ):
+    with _SetUpCompleteDone() as request:
+      request._OnCompleteDone_FixIt( BuildCompletionFixIt(
+        [ { 'chunks': 'one' }, { 'chunks': 'two' } ] )[ 'extra_data' ] )
+      replace_chunks.assert_has_calls( [
+        call( 'one', silent = True ),
+        call( 'two', silent = True ),
+      ] )
