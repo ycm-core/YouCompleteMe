@@ -1,0 +1,6 @@
+# The tests complete symbols from headers that aren't included yet (to test
+# auto-include FixIts). clangd's standard library index ranks above those, so
+# when ycmd asks for completions without a prefix, they fall outside the
+# results limit.
+Index:
+  StandardLibrary: No

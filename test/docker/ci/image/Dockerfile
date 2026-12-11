@@ -1,9 +1,9 @@
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LC_ALL C.UTF-8
 
-ARG VIM_VERSION=v9.1.0016
+ARG VIM_VERSION=v9.2.1380
 ARG YCM_VIM_PYTHON=python3
 ARG NODE_MAJOR=18
 
@@ -15,7 +15,7 @@ RUN apt-get update && \
                      tzdata \
                      language-pack-en \
                      sudo \
-                     libncurses5-dev libncursesw5-dev \
+                     libncurses-dev \
                      git \
                      build-essential \
                      cmake \
@@ -23,7 +23,7 @@ RUN apt-get update && \
                      python3-pip \
                      python3-setuptools \
                      python3-wheel \
-                     openjdk-21-jdk-headless \
+                     openjdk-25-jdk-headless \
                      nodejs \
                      npm \
                      vim-nox \

@@ -394,7 +394,7 @@ The following additional language support options are available:
 - JavaScript and TypeScript support: install [Node.js 18+ and npm][npm-install] and
   add `--ts-completer` when calling `install.py`.
 - Rust support: add `--rust-completer` when calling `install.py`.
-- Java support: install [JDK 17][jdk-install] and add
+- Java support: install [JDK 25][jdk-install] and add
   `--java-completer` when calling `install.py`.
 
 To simply compile with everything enabled, there's a `--all` flag. So, to
@@ -431,7 +431,7 @@ apt install build-essential cmake vim-nox python3-dev
 - Install mono-complete, go, node, java, and npm
 
 ```
-apt install mono-complete golang nodejs openjdk-17-jdk openjdk-17-jre npm
+apt install mono-complete golang nodejs openjdk-25-jdk openjdk-25-jre npm
 ```
 
 - Compile YCM
@@ -502,7 +502,7 @@ The following additional language support options are available:
 - JavaScript and TypeScript support: install [Node.js 18+ and npm][npm-install] and
   add `--ts-completer` when calling `install.py`.
 - Rust support: add `--rust-completer` when calling `install.py`.
-- Java support: install [JDK 17][jdk-install] and add
+- Java support: install [JDK 25][jdk-install] and add
   `--java-completer` when calling `install.py`.
 
 To simply compile with everything enabled, there's a `--all` flag. So, to
@@ -620,7 +620,7 @@ The following additional language support options are available:
 - JavaScript and TypeScript support: install [Node.js 18+ and npm][npm-install] and
   add `--ts-completer` when calling `install.py`.
 - Rust support: add `--rust-completer` when calling `install.py`.
-- Java support: install [JDK 17][jdk-install] and add
+- Java support: install [JDK 25][jdk-install] and add
   `--java-completer` when calling `install.py`.
 
 To simply compile with everything enabled, there's a `--all` flag. So, to
@@ -762,7 +762,9 @@ Quick Feature Summary
 * Type information for identifiers (`GetType`)
 * Renaming symbols (`RefactorRename <new name>`)
 * Code formatting (`Format`)
-* Management of `rust-analyzer` server instance
+* Macro expansion (`ExpandMacro`)
+* Management of `rust-analyzer` server instance (including
+  `RebuildProcMacros`)
 * Semantic highlighting
 * Inlay hints
 * Call hierarchy
@@ -1120,7 +1122,7 @@ $ EXTRA_CMAKE_ARGS='-DPATH_TO_LLVM_ROOT=/path/to/your/llvm' ./install.py --clang
 ```
 
 Please note that if using custom `clangd` or `libclang` it _must_ match the
-version that YCM requires. Currently YCM requires ***clang 17.0.1***.
+version that YCM requires. Currently YCM requires ***clang 23.1.7***.
 
 #### Compile flags
 
@@ -1963,6 +1965,14 @@ The `g:ycm_open_loclist_on_ycm_diags` option can be used to prevent the location
 list from opening, but still have it filled with new diagnostic data. See the
 _Options_ section for details.
 
+### The `:YcmClearDiags` command
+
+Hides the diagnostics in the current buffer (signs, highlighting, virtual text
+and the echoed diagnostic) until they are next updated, for example when you
+next edit the file or call `:YcmForceCompileAndDiagnostics`. This can be useful
+when there are many diagnostics you already know about and they are getting in
+the way. `:YcmClearDiags all` hides the diagnostics in all buffers.
+
 ### The `:YcmShowDetailedDiagnostic` command
 
 This command shows the full diagnostic text when the user's cursor is on the
@@ -2235,7 +2245,9 @@ under the cursor. Depending on the file type, this includes things like:
 * etc.
 
 The documentation is opened in the preview window, and options like
-`previewheight` are respected. If you would like to customise the height and
+`previewheight` are respected. If the completer says what format the
+documentation is in (for example `markdown`), the preview window uses that
+syntax. If you would like to customise the height and
 position of this window, we suggest a custom command that:
 
 * Sets `previewheight` temporarily
@@ -2270,6 +2282,13 @@ just browsing around your codebase, this command can spare you quite a bit of
 latency.
 
 Supported in filetypes: `c, cpp, objc, objcpp, cuda`
+
+#### The `ExpandMacro` subcommand
+
+Displays the recursive expansion of the macro invocation under the cursor in
+the preview window, as Rust code.
+
+Supported in filetypes: `rust`
 
 ### Refactoring Commands
 
@@ -2386,6 +2405,9 @@ format it from line 2 to line 5.
 
 Supported in filetypes: `c, cpp, objc, objcpp, cuda, java, javascript, go, typescript, rust, cs`
 
+To format the whole buffer each time you save it, see the
+`g:ycm_format_on_save` option.
+
 #### The `OrganizeImports` subcommand
 
 This command removes unused imports and sorts imports in the current file. It
@@ -2424,6 +2446,14 @@ solution, files are changed outside of Vim, or whenever Omnisharp-Roslyn cache
 is out-of-sync.
 
 Supported in filetypes: `cs`
+
+#### The `RebuildProcMacros` subcommand
+
+Instructs rust-analyzer to rebuild the workspace's procedural macros (and run
+its build scripts). This is useful when you have changed a procedural macro,
+as rust-analyzer otherwise keeps using the old one.
+
+Supported in filetypes: `rust`
 
 Functions
 --------
@@ -2996,6 +3026,28 @@ let g:ycm_echo_current_diagnostic = 1
 let g:ycm_echo_current_diagnostic = 'virtual-text'
 ```
 
+### The `g:ycm_echo_all_diagnostics` option
+
+When this option is set to 1, and your Vim supports virtual text, YCM displays
+the first diagnostic of every line that has diagnostics, as virtual text, in
+the same way as `g:ycm_echo_current_diagnostic` set to `'virtual-text'` does
+for the current line. The most severe diagnostic on the line is displayed, and
+if there are others, how many, e.g. ` [+2]`. This is particularly useful with
+compilers like clang and rustc, which add notes about a diagnostic to other
+lines.
+
+With this option set, `g:ycm_echo_current_diagnostic` set to `'virtual-text'`
+displays nothing more, but set to `1` still echoes the current line's
+diagnostic.
+
+This option has no effect in Neovim.
+
+Default: `0`
+
+```viml
+let g:ycm_echo_all_diagnostics = 1
+```
+
 ### The `g:ycm_auto_hover` option
 
 This option controls whether or not YCM shows documentation in a popup at the
@@ -3029,7 +3081,8 @@ buffer-local variable can be set to a dictionary with the following keys:
 
 * `command`: The YCM completer subcommand which should be run on hover
 * `syntax`: The syntax to use (as in `set syntax=`) in the popup window for
-  highlighting.
+  highlighting. If the completer says what format its documentation
+  is in (for example `markdown`), that is used instead.
 * `popup_params`: The params passed to a popup window which gets opened.
 
 For example, to use C/C++ syntax highlighting in the popup for C-family
@@ -3700,6 +3753,24 @@ Default: `'same-buffer'`
 
 ```viml
 let g:ycm_goto_buffer_command = 'same-buffer'
+```
+
+### The `g:ycm_format_on_save` option
+
+When this option is set to `1`, YCM formats the whole buffer, using the
+`Format` subcommand, each time you save it (`:write` etc.), before it's
+written. Nothing happens for filetypes whose completer doesn't support
+`Format`, and when only part of the buffer is written (e.g. `:'<,'>w file`).
+
+You can also enable or disable it for a buffer by setting
+`b:ycm_format_on_save` to `1` or `0`, which takes precedence over this
+option, e.g. in an ftplugin. Calling
+`youcompleteme#EnableFormatOnSaveForThisBuffer()` sets it to `1`.
+
+Default: `0`
+
+```viml
+let g:ycm_format_on_save = 1
 ```
 
 ### The `g:ycm_disable_for_files_larger_than_kb` option

@@ -73,14 +73,9 @@ let s:pollers = {
       \     'wait_milliseconds': 100,
       \   },
       \ }
-let s:buftype_blacklist = {
-      \   'help': 1,
-      \   'terminal': 1,
-      \   'quickfix': 1,
-      \   'popup': 1,
-      \   'nofile': 1,
-      \ }
 let s:last_char_inserted_by_user = v:true
+" Set when the user types a character, until we handle the resulting text change
+let s:typed_char_pending = v:false
 let s:enable_hover = 0
 let s:cursorhold_popup = -1
 let s:enable_inlay_hints = 0
@@ -197,6 +192,7 @@ function! youcompleteme#Enable()
     " useful if the buffer filetype is set (we ignore the buffer if there is no
     " filetype) and if so, the FileType event has triggered before and thus the
     " buffer is already parsed.
+    autocmd BufWritePre * call s:OnBufWritePre()
     autocmd BufWritePost,FileWritePost * call s:OnFileSave()
     autocmd FileType * call s:OnFileTypeSet()
     autocmd BufEnter,CmdwinEnter,WinEnter * call s:OnBufferEnter()
@@ -477,16 +473,21 @@ function! s:SetUpSyntaxHighlighting()
     endif
   endif
 
+  " Virtual text after the end of a line is drawn in order of priority, highest
+  " first. Use negative priorities, so that other plugins' virtual text, which
+  " mostly uses the default priority (0), such as Copilot's suggestions, comes
+  " before (rather than after) our diagnostics. The padding must come before
+  " the diagnostic.
   if s:PropertyTypeNotDefined( 'YcmVirtDiagError' )
     call prop_type_add( 'YcmVirtDiagError', {
           \ 'highlight': 'YcmErrorText',
-          \ 'priority': 20,
+          \ 'priority': -20,
           \ 'combine': 0 } )
   endif
   if s:PropertyTypeNotDefined( 'YcmVirtDiagWarning' )
     call prop_type_add( 'YcmVirtDiagWarning', {
           \ 'highlight': 'YcmWarningText',
-          \ 'priority': 19,
+          \ 'priority': -21,
           \ 'combine': 0 } )
   endif
 
@@ -494,7 +495,7 @@ function! s:SetUpSyntaxHighlighting()
   if s:PropertyTypeNotDefined( 'YcmVirtDiagPadding' )
     call prop_type_add( 'YcmVirtDiagPadding', {
           \ 'highlight': 'YcmInvisible',
-          \ 'priority': 100,
+          \ 'priority': -19,
           \ 'combine': 1 } )
   endif
 
@@ -566,25 +567,13 @@ function! s:PropertyTypeNotDefined( type )
 endfunction
 
 function! s:AllowedToCompleteInBuffer( buffer )
-  let buftype = getbufvar( a:buffer, '&buftype' )
-
-  if has_key( s:buftype_blacklist, buftype )
-    return 0
-  endif
-
-  let filetype = getbufvar( a:buffer, '&filetype' )
-  if empty( filetype )
-    let filetype = 'ycm_nofiletype'
-  endif
-
-  let allowed = youcompleteme#filetypes#AllowedForFiletype( filetype )
-
-  if !allowed || s:DisableOnLargeFile( a:buffer )
+  if !youcompleteme#filetypes#AllowedForBuffer( a:buffer ) ||
+        \ s:DisableOnLargeFile( a:buffer )
     return 0
   endif
 
   let s:previous_allowed_buffer_number = bufnr( a:buffer )
-  return allowed
+  return 1
 endfunction
 
 
@@ -684,7 +673,11 @@ function! s:OnCompleteChanged()
     return
   endif
 
-  if ! empty( v:event.completed_item )
+  " A change of selection usually means the selected item was inserted, so the
+  " coming text change isn't the user's. But if the user has just typed a
+  " character, the selection changed because Vim refiltered the menu (e.g. when
+  " the item was selected without inserting it), and the text change is theirs.
+  if ! empty( v:event.completed_item ) && !s:typed_char_pending
     let s:last_char_inserted_by_user = v:false
     call s:ResolveCompletionItem( v:event.completed_item )
   endif
@@ -747,6 +740,9 @@ function! s:OnFileTypeSet()
     return
   endif
 
+  " The completer may be different now
+  unlet! b:ycm_format_supported
+
   call s:SetUpCompleteopt()
   call s:EnableCompletingInCurrentBuffer()
   call s:StartMessagePoll()
@@ -754,6 +750,40 @@ function! s:OnFileTypeSet()
 
   py3 ycm_state.OnFileTypeSet()
   call s:OnFileReadyToParse( 1 )
+endfunction
+
+
+function! youcompleteme#EnableFormatOnSaveForThisBuffer() abort
+  let b:ycm_format_on_save = 1
+endfunction
+
+
+" Format the buffer before it's written, if enabled (g:ycm_format_on_save or
+" b:ycm_format_on_save) and the completer supports formatting. Only on
+" BufWritePre, not FileWritePre: the latter is for writing part of the buffer,
+" e.g. :'<,'>w file, and we'd format the whole buffer.
+function! s:OnBufWritePre() abort
+  " Vim makes the buffer being written the current one while it's written
+  if str2nr( expand( '<abuf>' ) ) != bufnr()
+    return
+  endif
+
+  if !get( b:, 'ycm_format_on_save', g:ycm_format_on_save )
+    return
+  endif
+
+  if !s:AllowedToCompleteInCurrentBuffer() || !get( b:, 'ycm_completing' )
+    return
+  endif
+
+  if !exists( 'b:ycm_format_supported' )
+    let b:ycm_format_supported =
+          \ index( youcompleteme#GetDefinedSubcommands(), 'Format' ) >= 0
+  endif
+
+  if b:ycm_format_supported
+    YcmCompleter Format
+  endif
 endfunction
 
 
@@ -968,6 +998,7 @@ function! s:OnInsertChar()
   endif
 
   let s:last_char_inserted_by_user = v:true
+  let s:typed_char_pending = v:true
 endfunction
 
 
@@ -1015,6 +1046,7 @@ endfunction
 
 
 function! s:OnTextChangedInsertMode( popup_is_visible )
+  let s:typed_char_pending = v:false
   if !s:AllowedToCompleteInCurrentBuffer()
     return
   endif
@@ -1075,6 +1107,7 @@ function! s:OnInsertLeave()
   endif
 
   let s:last_char_inserted_by_user = v:false
+  let s:typed_char_pending = v:false
 
   call s:StopPoller( s:pollers.completion )
   let s:force_semantic = 0
@@ -1407,6 +1440,8 @@ function! s:SetUpCommands()
         \                                      <line2>,
         \                                      <f-args>)
   command! YcmDiags call s:ShowDiagnostics()
+  command! -nargs=? -complete=customlist,s:ClearDiagsComplete YcmClearDiags
+        \ call s:ClearDiagnostics( <f-args> )
   command! -nargs=? YcmShowDetailedDiagnostic
         \ call s:ShowDetailedDiagnostic( <f-args> )
   command! YcmForceCompileAndDiagnostics call s:ForceCompileAndDiagnostics()
@@ -1466,12 +1501,12 @@ function! youcompleteme#GetCommandResponse( ... ) abort
 endfunction
 
 
-function! s:GetCommandResponseAsyncImpl( callback, origin, ... ) abort
+function! s:GetCommandResponseAsyncImpl( callback, origin, resp_type, ... ) abort
   let request_id = py3eval(
         \ 'ycm_state.SendCommandRequestAsync( vim.eval( "a:000" ) )' )
 
   let s:pollers.command.requests[ request_id ] = {
-        \ 'response_func': 'StringResponse',
+        \ 'response_func': a:resp_type,
         \ 'origin': a:origin,
         \ 'callback': a:callback
         \ }
@@ -1493,7 +1528,8 @@ function! youcompleteme#GetCommandResponseAsync( callback, ... ) abort
     return
   endif
 
-  call s:GetCommandResponseAsyncImpl( callback, 'extern', a:000 )
+  call call('s:GetCommandResponseAsyncImpl',
+           \ [ a:callback, 'extern', 'StringResponse' ] + a:000 )
 endfunction
 
 
@@ -1508,18 +1544,8 @@ function! youcompleteme#GetRawCommandResponseAsync( callback, ... ) abort
     return
   endif
 
-  let request_id = py3eval(
-        \ 'ycm_state.SendCommandRequestAsync( vim.eval( "a:000" ) )' )
-
-  let s:pollers.command.requests[ request_id ] = {
-        \ 'response_func': 'Response',
-        \ 'origin': 'extern_raw',
-        \ 'callback': a:callback
-        \ }
-  if s:pollers.command.id == -1
-    let s:pollers.command.id = timer_start( s:pollers.command.wait_milliseconds,
-                                          \ function( 's:PollCommands' ) )
-  endif
+  call call( 's:GetCommandResponseAsyncImpl',
+           \ [ a:callback, 'extern_raw', 'Response' ] + a:000 )
 endfunction
 
 
@@ -1604,6 +1630,26 @@ function! s:ShowDiagnostics()
 endfunction
 
 
+" Hide the diagnostics (signs, highlights, virtual text, etc.) in the current
+" buffer, or in all buffers with 'all', until they're next updated
+function! s:ClearDiagnostics( ... ) abort
+  if a:0 > 0 && a:1 !=# 'all'
+    echohl ErrorMsg
+    echomsg 'YcmClearDiags: the only argument allowed is "all"'
+    echohl None
+    return
+  endif
+  let all_buffers = a:0 > 0
+  py3 ycm_state.ClearDiagnosticsUI(
+        \ all_buffers = bool( int( vim.eval( 'all_buffers' ) ) ) )
+endfunction
+
+
+function! s:ClearDiagsComplete( arglead, cmdline, cursorpos ) abort
+  return filter( [ 'all' ], 'v:val =~# "^" . a:arglead' )
+endfunction
+
+
 function! s:ShowDetailedDiagnostic( ... )
   if ( a:0 && a:1 == 'popup' )
         \ || get( g:, 'ycm_show_detailed_diag_in_popup', 0 )
@@ -1657,6 +1703,7 @@ if exists( '*popup_atcursor' )
       call s:GetCommandResponseAsyncImpl(
             \ function( 's:ShowHoverResult' ),
             \ 'autohover',
+            \ 'Response',
             \ b:ycm_hover.command )
     endif
   endfunction
@@ -1669,12 +1716,35 @@ if exists( '*popup_atcursor' )
       return
     endif
 
+    " The raw response: usually a dict with 'detailed_info' or 'message', and
+    " optionally the 'filetype' of that text (e.g. markdown), which overrides
+    " the syntax from b:ycm_hover
+    let l:syntax = b:ycm_hover.syntax
+    if type( a:response ) == v:t_dict
+      if has_key( a:response, 'detailed_info' )
+        let response = a:response.detailed_info
+      elseif has_key( a:response, 'message' )
+        let response = a:response.message
+      else
+        " e.g. a FixIt or GoTo response: nothing to show
+        return
+      endif
+
+      if has_key( a:response, 'filetype' )
+        let l:syntax = a:response.filetype
+      endif
+    elseif type( a:response ) == v:t_string
+      let response = a:response
+    else
+      let response = string( a:response )
+    endif
+
     " Try to position the popup at the cursor, but avoid wrapping. If the
     " longest line is > screen width (&columns), then we just have to wrap, and
     " place the popup at the leftmost column.
     "
     " Find the longest line (FIXME: probably doesn't work well for multi-byte)
-    let lines = split( a:response, "\n" )
+    let lines = split( response, "\n" )
     let len = max( map( copy( lines ), "len( v:val )" ) )
 
     let wrap = 0
@@ -1696,6 +1766,7 @@ if exists( '*popup_atcursor' )
           \ 'maxwidth': &columns,
           \ 'close': 'click',
           \ 'fixed': 0,
+          \ 'scrollbar': 1,
           \ }
 
     if has_key( b:ycm_hover, 'popup_params' )
@@ -1704,9 +1775,10 @@ if exists( '*popup_atcursor' )
     endif
 
     let s:cursorhold_popup = popup_atcursor( lines, popup_params )
+
     call setbufvar( winbufnr( s:cursorhold_popup ),
                             \ '&syntax',
-                            \ b:ycm_hover.syntax )
+                            \ l:syntax )
   endfunction
 
 

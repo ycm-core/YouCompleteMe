@@ -12,13 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs-on: [ ubuntu-24.04, macos-14 ]
+        runs-on: [ ubuntu-24.04, macos-15 ]
         python-arch: [ 'x64' ]
         include:
-          - runs-on: macos-14
+          - runs-on: macos-15
             python-arch: 'arm64'
         exclude:
-          - runs-on: macos-14
+          - runs-on: macos-15
             python-arch: "x64"
     env:
       COVERAGE: true
@@ -68,7 +68,7 @@ jobs:
     - name: Install Java
       uses: actions/setup-java@v4
       with:
-        java-version: 21
+        java-version: 25
         distribution: 'temurin'
     - name: Build ycmd
       run: python3 ./install.py --force-sudo --ts-completer --clangd-completer --java-completer

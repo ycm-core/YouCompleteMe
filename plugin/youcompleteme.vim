@@ -159,6 +159,9 @@ let g:ycm_echo_current_diagnostic =
       \ get( g:, 'ycm_echo_current_diagnostic',
       \ get( g:, 'syntastic_echo_current_error', 1 ) )
 
+let g:ycm_echo_all_diagnostics =
+      \ get( g:, 'ycm_echo_all_diagnostics', 0 )
+
 let g:ycm_filter_diagnostics =
       \ get( g:, 'ycm_filter_diagnostics', {} )
 
@@ -191,6 +194,9 @@ let g:ycm_goto_buffer_command =
 
 let g:ycm_disable_for_files_larger_than_kb =
       \ get( g:, 'ycm_disable_for_files_larger_than_kb', 1000 )
+
+let g:ycm_format_on_save =
+      \ get( g:, 'ycm_format_on_save', 0 )
 
 let g:ycm_auto_hover =
       \ get( g:, 'ycm_auto_hover', 'CursorHold' )

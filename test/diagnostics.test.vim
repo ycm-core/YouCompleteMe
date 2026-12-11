@@ -17,6 +17,14 @@ function! TearDown()
   call youcompleteme#test#setup#CleanUp()
 endfunction
 
+" Since Vim 9.1.0949, a popup that isn't "fixed" is moved left when its text
+" would otherwise be cut off at the right edge of the screen. The detailed
+" diagnostics in these tests are long enough that it's moved to the first
+" column, rather than being placed at the diagnostic.
+function! s:PopupCol( col )
+  return has( 'patch-9.1.0949' ) ? 1 : a:col
+endfunction
+
 function! Test_Diagnostics_Update_In_Insert_Mode()
   call youcompleteme#test#setup#OpenFile(
     \ '/test/testdata/cpp/new_file.cpp', {} )
@@ -105,10 +113,15 @@ function! Test_Disable_Diagnostics_Update_In_insert_Mode()
                                 \ 'types': [ 'YcmVirtDiagWarning',
                                            \ 'YcmVirtDiagError',
                                            \ 'YcmVirtDiagPadding' ] } ) ) ) } )
+    let s:checks_done = 1
   endfunction
 
+  let s:checks_done = 0
   call FeedAndCheckMain( 'imain(',
       \ funcref( 'CheckNoDiagUIAfterOpenParenthesis' ) )
+  " The last checks run in a timer after the keys are fed; wait for them, so
+  " that they don't run during (and break) the next test.
+  call WaitForAssert( { -> assert_true( s:checks_done ) } )
   call test_override( 'ALL', 0 )
 endfunction
 
@@ -278,7 +291,7 @@ function! Test_ShowDetailedDiagnostic_PopupAtCursor()
 
   call youcompleteme#test#popup#CheckPopupPosition( id, {
         \ 'visible': 1,
-        \ 'col': 16,
+        \ 'col': s:PopupCol( 16 ),
         \ 'line': 4,
         \ } )
   call assert_equal(
@@ -332,7 +345,7 @@ function! Test_ShowDetailedDiagnostic_Popup_WithCharacters()
 
   call youcompleteme#test#popup#CheckPopupPosition( id, {
         \ 'visible': 1,
-        \ 'col': 7,
+        \ 'col': s:PopupCol( 7 ),
         \ 'line': 5,
         \ } )
   call assert_match(
@@ -377,11 +390,11 @@ function! Test_ShowDetailedDiagnostic_Popup_MultilineDiagNotFromStartOfLine()
     call assert_equal( len( popup_list() ), 1 )
     let id = popup_list()[ 0 ]
     call assert_notequal( 0, id, "Couldn't find popup!" )
-    call assert_equal( [ 3, 10 ], win_screenpos( id ) )
+    call assert_equal( [ 3, s:PopupCol( 10 ) ], win_screenpos( id ) )
 
     call youcompleteme#test#popup#CheckPopupPosition( id, {
           \ 'visible': 1,
-          \ 'col': 10,
+          \ 'col': s:PopupCol( 10 ),
           \ 'line': 3,
           \ } )
     call assert_match(
@@ -426,11 +439,11 @@ function! Test_ShowDetailedDiagnostic_Popup_MultilineDiagFromStartOfLine()
     call assert_equal( 1, len( popup_list() ) )
     let id = popup_list()[ 0 ]
     call assert_notequal( 0, id, "Couldn't find popup!" )
-    call assert_equal( [ 3, 13 ], win_screenpos( id ) )
+    call assert_equal( [ 3, s:PopupCol( 13 ) ], win_screenpos( id ) )
 
     call youcompleteme#test#popup#CheckPopupPosition( id, {
           \ 'visible': 1,
-          \ 'col': 13,
+          \ 'col': s:PopupCol( 13 ),
           \ 'line': 3,
           \ } )
     call assert_match(
@@ -463,4 +476,77 @@ function! Test_ShowDetailedDiagnostic_Popup_MultipleDiagsPerLine_SameMessage()
   let popup_list = popup_list()
   call assert_equal( 1, len( popup_list ) )
   call popup_close( popup_list[ 0 ] )
+endfunction
+
+function! SetUp_Test_Virtual_Text_For_All_Diagnostics()
+  call youcompleteme#test#setup#PushGlobal( 'ycm_echo_all_diagnostics', 1 )
+endfunction
+
+function! s:VirtDiagProps( ... )
+  let props = prop_list( 1, { 'end_lnum': -1,
+                            \ 'types': [ 'YcmVirtDiagWarning',
+                                       \ 'YcmVirtDiagError' ] } )
+  return map( props, '[ v:val.lnum, v:val.text ]' )
+endfunction
+
+function! Test_Virtual_Text_For_All_Diagnostics()
+  call youcompleteme#test#setup#OpenFile(
+    \ '/test/testdata/cpp/echo_all_diags.cc', {} )
+
+  " One virtual text on each line with diagnostics, showing the first and how
+  " many others there are
+  call WaitForAssert( { -> assert_equal( [
+        \ [ 2, "⚠ Use of undeclared identifier 'b' [undeclared_var_use] [+1]" ],
+        \ [ 4, "⚠ Use of undeclared identifier 'e' [undeclared_var_use]" ],
+        \ ], s:VirtDiagProps() ) } )
+
+  " Moving the cursor doesn't change them
+  call cursor( 4, 1 )
+  doautocmd CursorMoved
+  call assert_equal( 2, len( s:VirtDiagProps() ) )
+
+  " They can be hidden until the diagnostics are next updated
+  YcmClearDiags
+  call assert_equal( [], s:VirtDiagProps() )
+  call assert_equal( [], sign_getplaced( '%',
+                                       \ { 'group': 'ycm_signs' } )[ 0 ].signs )
+
+  YcmForceCompileAndDiagnostics
+  call WaitForAssert( { -> assert_equal( 2, len( s:VirtDiagProps() ) ) } )
+
+  YcmClearDiags all
+  call assert_equal( [], s:VirtDiagProps() )
+
+  %bwipe!
+endfunction
+
+function! TearDown_Test_Virtual_Text_For_All_Diagnostics()
+  call youcompleteme#test#setup#PopGlobal( 'ycm_echo_all_diagnostics' )
+endfunction
+
+function! Test_Virtual_Text_Diagnostic_After_Other_Virtual_Text()
+  " Other plugins' virtual text (with the default priority) comes before our
+  " diagnostic, and our padding comes before the diagnostic text, whatever
+  " order they're added in.
+  for other_first in [ v:false, v:true ]
+    enew!
+    call setline( 1, 'int x;' )
+    call prop_type_add( 'TestOtherVirtText', {} )
+    let props = [ [ 'YcmVirtDiagPadding', '  ' ],
+                \ [ 'YcmVirtDiagError', 'E: bad' ] ]
+    let other = [ [ 'TestOtherVirtText', '<other>' ] ]
+    for [ type, text ] in other_first ? other + props : props + other
+      call prop_add( 1, 0, { 'type': type,
+                           \ 'text': text,
+                           \ 'text_align': 'after' } )
+    endfor
+    redraw
+
+    let row = join( map( range( 1, 30 ), 'screenstring( 1, v:val )' ), '' )
+    call assert_equal( 'int x;<other>  E: bad', trim( row, ' ', 2 ),
+                     \ 'other added first: ' . other_first )
+
+    call prop_type_delete( 'TestOtherVirtText' )
+    bwipe!
+  endfor
 endfunction

@@ -163,7 +163,15 @@ class BaseRequest:
         headers = BaseRequest._ExtraHeaders( method,
                                              request_uri,
                                              sent_data )
-        _logger.debug( 'POST %s\n%s\n%s', request_uri, headers, sent_data )
+        if _logger.isEnabledFor( logging.DEBUG ):
+          # The file contents are long, and rarely of interest
+          logged_data = dict( data )
+          logged_data.pop( 'file_data', None )
+          logged_data.pop( 'contents', None )
+          _logger.debug( 'POST %s\n%s\n%s',
+                         request_uri,
+                         headers,
+                         _ToUtf8Json( logged_data ) )
       else:
         headers = BaseRequest._ExtraHeaders( method, request_uri )
         if payload:
@@ -273,6 +281,7 @@ def _JsonFromFuture( future ):
   try:
     response = future.result()
     response_text = response.read()
+    _LogResponse( response, response_text )
     _ValidateResponseObject( response, response_text )
     response.close()
 
@@ -282,12 +291,22 @@ def _JsonFromFuture( future ):
   except HTTPError as response:
     if response.code == HTTP_SERVER_ERROR:
       response_text = response.read()
+      _LogResponse( response, response_text )
       response.close()
       if response_text:
         raise MakeServerException( json.loads( response_text ) )
       else:
         return None
     raise
+
+
+def _LogResponse( response, response_text ):
+  if _logger.isEnabledFor( logging.DEBUG ):
+    # The handler is the path of the request's URL
+    _logger.debug( 'RX %s: %s\n%s',
+                   urlparse( response.url ).path,
+                   response.code,
+                   response_text )
 
 
 def _LoadExtraConfFile( filepath ):

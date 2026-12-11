@@ -15,6 +15,9 @@ function! Test_Ranged_Fixit_Works()
   call youcompleteme#test#setup#OpenFile(
         \ '/third_party/ycmd/ycmd/tests/java/testdata/simple_eclipse_project' .
         \ '/src/com/test/TestLauncher.java', { 'delay': 15 } )
+  " The file is indented with 4 spaces; we send these options with the FixIt
+  " request and jdt.ls indents new code to match
+  setlocal expandtab shiftwidth=4
 
   call setpos( '.', [ 0, 34, 50 ] )
   redraw

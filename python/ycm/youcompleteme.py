@@ -681,6 +681,18 @@ class YouCompleteMe:
     SendEventNotificationAsync( 'InsertLeave' )
 
 
+  def ClearDiagnosticsUI( self, all_buffers = False ):
+    """Hide the diagnostics in the current buffer, or all buffers we know
+    about, until they're next updated."""
+    if all_buffers:
+      for bufnr, buffer in self._buffers.items():
+        # We keep track of buffers which have since been wiped out
+        if vimsupport.BufferExists( bufnr ):
+          buffer.ClearDiagnosticsUI()
+    else:
+      self.CurrentBuffer().ClearDiagnosticsUI()
+
+
   def OnCursorMoved( self ):
     self.CurrentBuffer().OnCursorMoved()
 

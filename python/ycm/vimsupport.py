@@ -126,6 +126,11 @@ def GetBufferData( buffer_object ):
   }
 
 
+def BufferAllowedInRequests( buffer_object ):
+  return GetBoolValue( 'youcompleteme#filetypes#AllowedForBuffer( '
+                       f'{ buffer_object.number } )' )
+
+
 def GetUnsavedAndSpecifiedBufferData( included_buffer, included_filepath ):
   """Build part of the request containing the contents and filetypes of all
   dirty buffers as well as the buffer |included_buffer| with its filepath
@@ -134,6 +139,11 @@ def GetUnsavedAndSpecifiedBufferData( included_buffer, included_filepath ):
 
   for buffer_object in vim.buffers:
     if not BufferModified( buffer_object ):
+      continue
+
+    # Don't send buffers YCM doesn't work in (help, terminals, blacklisted
+    # filetypes, ...); they can be large and ycmd can't use them
+    if not BufferAllowedInRequests( buffer_object ):
       continue
 
     filepath = GetBufferFilepath( buffer_object )
@@ -154,6 +164,10 @@ def GetBufferNumberForFilename( filename, create_buffer_if_needed = False ):
 
 def GetCurrentBufferFilepath():
   return GetBufferFilepath( vim.current.buffer )
+
+
+def BufferExists( buffer_number ):
+  return GetBoolValue( f'bufexists( { buffer_number } )' )
 
 
 def BufferIsVisible( buffer_number ):
@@ -1236,7 +1250,7 @@ def OpenFileInPreviewWindow( filename, modifiers ):
   vim.command( f'silent!{ modifiers } pedit! { filename }' )
 
 
-def WriteToPreviewWindow( message, modifiers ):
+def WriteToPreviewWindow( message, modifiers, syntax=None ):
   """ Display the supplied message in the preview window """
 
   # This isn't something that comes naturally to Vim. Vim only wants to show
@@ -1269,6 +1283,9 @@ def WriteToPreviewWindow( message, modifiers ):
     # We need to prevent closing the window causing a warning about unsaved
     # file, so we pretend to Vim that the buffer has not been changed.
     vim.current.buffer.options[ 'modified' ]   = False
+
+    if syntax:
+      vim.command( f'setlocal syntax={ syntax }' )
 
     JumpToPreviousWindow()
   else:

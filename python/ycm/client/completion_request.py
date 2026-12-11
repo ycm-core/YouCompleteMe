@@ -80,66 +80,45 @@ class CompletionRequest( BaseRequest ):
     if not self.Done():
       return
 
+    extra_data = self._GetCompletionExtraData()
+    if not extra_data:
+      return
+
     if 'cs' in vimsupport.CurrentFiletypes():
-      self._OnCompleteDone_Csharp()
+      self._OnCompleteDone_Csharp( extra_data )
     else:
-      self._OnCompleteDone_FixIt()
+      self._OnCompleteDone_FixIt( extra_data )
 
 
-  def _GetExtraDataUserMayHaveCompleted( self ):
+  def _GetCompletionExtraData( self ):
+    """Returns the extra_data of the completion item the user selected, which we
+    put in its user_data, or None if it isn't one of ours."""
     completed_item = vimsupport.GetVariableValue( 'v:completed_item' )
+    if not completed_item:
+      return None
 
-    # If Vim supports user_data (8.0.1493 or later), we actually know the
-    # _exact_ element that was selected, having put its extra_data in the
-    # user_data field. Otherwise, we have to guess by matching the values in the
-    # completed item and the list of completions. Sometimes this returns
-    # multiple possibilities, which is essentially unresolvable.
-    if 'user_data' not in completed_item:
-      completions = self._RawResponse()[ 'completions' ]
-      return _FilterToMatchingCompletions( completed_item, completions )
+    user_data = completed_item.get( 'user_data' )
+    # Items from other sources (e.g. Ctrl-X Ctrl-L, or other plugins) have no
+    # user_data, or user_data which isn't our JSON
+    if not user_data or not isinstance( user_data, str ):
+      return None
 
-    if completed_item[ 'user_data' ]:
-      return [ json.loads( completed_item[ 'user_data' ] ) ]
+    try:
+      extra_data = json.loads( user_data )
+    except json.JSONDecodeError:
+      return None
 
-    return []
-
-
-  def _OnCompleteDone_Csharp( self ):
-    extra_datas = self._GetExtraDataUserMayHaveCompleted()
-    namespaces = [ _GetRequiredNamespaceImport( c ) for c in extra_datas ]
-    namespaces = [ n for n in namespaces if n ]
-    if not namespaces:
-      return
-
-    if len( namespaces ) > 1:
-      choices = [ f"{ i + 1 } { n }" for i, n in enumerate( namespaces ) ]
-      choice = vimsupport.PresentDialog( "Insert which namespace:", choices )
-      if choice < 0:
-        return
-      namespace = namespaces[ choice ]
-    else:
-      namespace = namespaces[ 0 ]
-
-    vimsupport.InsertNamespace( namespace )
+    return extra_data if isinstance( extra_data, dict ) else None
 
 
-  def _OnCompleteDone_FixIt( self ):
-    extra_datas = self._GetExtraDataUserMayHaveCompleted()
-    fixit_completions = [ _GetFixItCompletion( c ) for c in extra_datas ]
-    fixit_completions = [ f for f in fixit_completions if f ]
-    if not fixit_completions:
-      return
+  def _OnCompleteDone_Csharp( self, extra_data ):
+    namespace = _GetRequiredNamespaceImport( extra_data )
+    if namespace:
+      vimsupport.InsertNamespace( namespace )
 
-    # If we have user_data in completions (8.0.1493 or later), then we would
-    # only ever return max. 1 completion here. However, if we had to guess, it
-    # is possible that we matched multiple completion items (e.g. for overloads,
-    # or similar classes in multiple packages). In any case, rather than
-    # prompting the user and disturbing her workflow, we just apply the first
-    # one. This might be wrong, but the solution is to use a (very) new version
-    # of Vim which supports user_data on completion items
-    fixit_completion = fixit_completions[ 0 ]
 
-    for fixit in fixit_completion:
+  def _OnCompleteDone_FixIt( self, extra_data ):
+    for fixit in _GetFixItCompletion( extra_data ) or []:
       vimsupport.ReplaceChunks( fixit[ 'chunks' ], silent=True )
 
 
@@ -149,22 +128,6 @@ def _GetRequiredNamespaceImport( extra_data ):
 
 def _GetFixItCompletion( extra_data ):
   return extra_data.get( 'fixits' )
-
-
-def _FilterToMatchingCompletions( completed_item, completions ):
-  """Filter to completions matching the item Vim said was completed"""
-  match_keys = [ 'word', 'abbr', 'menu', 'info' ]
-  matched_completions = []
-  for completion in completions:
-    item = ConvertCompletionDataToVimData( completion )
-
-    def matcher( key ):
-      return ( ToUnicode( completed_item.get( key, "" ) ) ==
-               ToUnicode( item.get( key, "" ) ) )
-
-    if all( matcher( i ) for i in match_keys ):
-      matched_completions.append( completion.get( 'extra_data', {} ) )
-  return matched_completions
 
 
 def _GetCompletionInfoField( completion_data ):
@@ -215,9 +178,6 @@ def ConvertCompletionDataToVimData( completion_data ):
     # in the CompleteDone handler, by inspecting this item from v:completed_item
     #
     # We convert to string because completion user data items must be strings.
-    #
-    # Note: Not all versions of Vim support this (added in 8.0.1483), but adding
-    # the item to the dictionary is harmless in earlier Vims.
     # Note: Since 8.2.0084 we don't need to use json.dumps() here.
     'user_data': json.dumps( completion_data.get( 'extra_data', {} ) )
   }
